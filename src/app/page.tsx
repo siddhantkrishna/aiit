@@ -81,11 +81,11 @@ const faqs = [
   },
   {
     q: "How can I apply for admission?",
-    a: "You can apply online through our Admission Portal. Fill in your details, upload required documents, and submit your application. No login is required.",
+    a: "You can apply online through our Admission Portal. Fill in your details, upload any available supporting documents, and submit your application. Admissions may request missing documents before verification. No login is required.",
   },
   {
     q: "What documents are required for admission?",
-    a: "You need a passport photo, Aadhaar card, 10th marksheet, 12th marksheet, and graduation marksheet (if applicable).",
+    a: "You can upload a passport photo, Aadhaar card, 10th and 12th marksheets, graduation marksheet (if applicable), or other supporting documents. Uploads are optional at initial submission; admissions may request missing documents before verification.",
   },
   {
     q: "How can I check my application status?",
