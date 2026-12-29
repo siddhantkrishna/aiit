@@ -107,6 +107,7 @@ test('online and Tamnar inquiries capture and persist an optional reference name
   assert.match(tamnarForm, /referenceName: String\(form\.get\("referenceName"\)/);
   assert.match(onlineRoute, /referenceName: clean\(body\.referenceName, 120\)/);
   assert.match(adminRoute, /referenceName: String\(body\.referenceName/);
+  assert.match(adminRoute, /ilike\(leads\.referenceName/);
   assert.match(leadsPage, /lead\.referenceName/);
   assert.match(schema, /referenceName: varchar\("reference_name"/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS reference_name/);

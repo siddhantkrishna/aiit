@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
       conditions.push(
         or(
           ilike(leads.name, `%${search}%`),
+          ilike(leads.referenceName, `%${search}%`),
           ilike(leads.mobile, `%${search}%`),
           ilike(leads.email, `%${search}%`),
           ilike(leads.leadId, `%${search}%`),
