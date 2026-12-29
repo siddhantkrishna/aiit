@@ -6,6 +6,7 @@ type Lead = {
   id: number;
   leadId: string;
   name: string;
+  referenceName: string | null;
   mobile: string | null;
   whatsapp: string | null;
   email: string | null;
@@ -102,6 +103,7 @@ export default function LeadsPage() {
       [
         lead.leadId,
         lead.name,
+        lead.referenceName,
         lead.mobile,
         lead.email,
         lead.location,
@@ -143,7 +145,7 @@ export default function LeadsPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search lead ID, name, mobile, email..."
+            placeholder="Search lead ID, name, reference, mobile, email..."
             className="flex-1 rounded-lg border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-blue-500"
           />
 
@@ -221,6 +223,11 @@ export default function LeadsPage() {
                       <p className="text-xs text-slate-400 mt-1">
                         {lead.leadId}
                       </p>
+                      {lead.referenceName && (
+                        <p className="mt-1 text-xs text-slate-500">
+                          Reference: {lead.referenceName}
+                        </p>
+                      )}
                     </td>
 
                     <td className="px-5 py-4">

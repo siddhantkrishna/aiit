@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
       conditions.push(
         or(
           ilike(leads.name, `%${search}%`),
+          ilike(leads.referenceName, `%${search}%`),
           ilike(leads.mobile, `%${search}%`),
           ilike(leads.email, `%${search}%`),
           ilike(leads.leadId, `%${search}%`),
@@ -71,6 +72,7 @@ export async function POST(req: NextRequest) {
       .values({
         leadId,
         name,
+        referenceName: String(body.referenceName || "").trim().slice(0, 120) || null,
         mobile,
         whatsapp:
           String(body.whatsapp || "").trim() || null,

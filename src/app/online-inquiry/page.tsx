@@ -187,6 +187,20 @@ export default function OnlineInquiryPage() {
                 />
               </label>
 
+              {/* REFERENCE NAME */}
+              <label>
+                <span className="mb-2 block text-sm font-semibold text-slate-700">
+                  Reference Name / संदर्भ व्यक्ति का नाम
+                </span>
+                <input
+                  name="referenceName"
+                  type="text"
+                  maxLength={120}
+                  placeholder="Who referred you to AIIT? / आपको AIIT के बारे में किसने बताया?"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
+                />
+              </label>
+
               {/* MOBILE */}
               <label>
                 <span className="mb-2 block text-sm font-semibold text-slate-700">

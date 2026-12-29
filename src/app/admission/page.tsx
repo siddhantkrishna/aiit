@@ -20,7 +20,8 @@ interface Course {
 interface University {
   id: number;
   name: string;
-  shortName: string;
+  shortName: string | null;
+  institutionType?: string | null;
   enabled: boolean;
 }
 
@@ -56,6 +57,16 @@ const indianStates = [
   "Jammu & Kashmir",
   "Ladakh",
 ];
+
+const DOCUMENT_INPUTS = [
+  { key: "photo", label: "Passport Photo" },
+  { key: "aadhaar", label: "Aadhaar Card" },
+  { key: "tenthMarksheet", label: "10th Marksheet" },
+  { key: "twelfthMarksheet", label: "12th Marksheet" },
+  { key: "gradMarksheet", label: "Graduation Marksheet" },
+  { key: "otherDoc", label: "Other Document" },
+] as const;
+const MAX_DOCUMENT_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export default function AdmissionPage() {
   const [courses, setCourses] = useState<Course[]>([]);
@@ -127,6 +138,7 @@ export default function AdmissionPage() {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (loading) return;
 
     setLoading(true);
     setError("");
@@ -134,6 +146,14 @@ export default function AdmissionPage() {
     const form = e.currentTarget;
     const formData = new FormData(form);
     formData.set("submissionKey", submissionKey);
+
+    const selectedDocuments = DOCUMENT_INPUTS.flatMap(({ key, label }) => {
+      const file = formData.get(key);
+      // Keep binary attachments out of the application request. Each file is
+      // sent separately after the application is saved.
+      formData.delete(key);
+      return file instanceof File && file.size > 0 ? [{ key, label, file }] : [];
+    });
 
     if (!formData.get("declaration")) {
       setError("Please accept the declaration to submit.");
@@ -145,27 +165,62 @@ export default function AdmissionPage() {
       const res = await fetch("/api/applications", {
         method: "POST",
         body: formData,
+        credentials: "same-origin",
       });
+      const data = await res.json().catch(() => null);
 
-      const data = await res.json();
-
-      if (data.success) {
-        setApplicationId(data.applicationId);
-        setSubmitted(true);
-        setRecoveryCode(data.recoveryCode);
-        setWarning(data.warning || "");
-        sessionStorage.removeItem("aiit-admission-key");
-        window.scrollTo(0, 0);
-      } else {
-        setError(
-          data.error || "Failed to submit application. Please try again."
-        );
+      if (!res.ok) {
+        const message = typeof data?.error === "string"
+          ? data.error
+          : res.status === 413
+            ? "The application request was too large. Please try again without attachments; documents are uploaded separately."
+            : "Application submission failed (HTTP " + res.status + "). Please try again.";
+        setError(message);
+        return;
       }
-    } catch {
-      setError("Network error. Please try again.");
-    }
 
-    setLoading(false);
+      if (data?.success !== true || typeof data.applicationId !== "string" || typeof data.recoveryCode !== "string") {
+        setError(typeof data?.error === "string" ? data.error : "The admissions server returned an invalid response. Please retry.");
+        return;
+      }
+
+      const uploadWarnings: string[] = [];
+      for (const document of selectedDocuments) {
+        if (document.file.size > MAX_DOCUMENT_UPLOAD_BYTES) {
+          uploadWarnings.push(document.label + " exceeds the 4MB limit and was not uploaded.");
+          continue;
+        }
+
+        const uploadForm = new FormData();
+        uploadForm.set("docType", document.key);
+        uploadForm.set("file", document.file, document.file.name);
+
+        try {
+          const uploadResponse = await fetch("/api/applications/documents", {
+            method: "POST",
+            body: uploadForm,
+            credentials: "same-origin",
+          });
+          const uploadData = await uploadResponse.json().catch(() => null);
+          if (!uploadResponse.ok || uploadData?.success !== true) {
+            uploadWarnings.push(document.label + " could not be uploaded. You can provide it to admissions later.");
+          }
+        } catch {
+          uploadWarnings.push(document.label + " could not be uploaded. You can provide it to admissions later.");
+        }
+      }
+
+      setApplicationId(data.applicationId);
+      setRecoveryCode(data.recoveryCode);
+      setWarning([data.warning, ...uploadWarnings].filter(Boolean).join(" "));
+      setSubmitted(true);
+      sessionStorage.removeItem("aiit-admission-key");
+      window.scrollTo(0, 0);
+    } catch {
+      setError("Unable to reach the admissions server. Check your internet connection and retry. Your application is not confirmed until an Application ID is displayed.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   if (submitted) return <><Navbar /><main className="min-h-screen bg-slate-50 px-4 py-16"><div className="mx-auto max-w-2xl space-y-6 rounded-2xl border bg-white p-8">
@@ -253,7 +308,14 @@ export default function AdmissionPage() {
                       onChange={e => { setSelectedUniversity(e.target.value); setSelectedCourse(""); setCourseSearch(""); setSelectedFee(null); }}
                       className="w-full px-3 py-2.5 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
                       <option value="">Choose university first</option>
-                      {universities.map(u => <option key={u.id} value={u.id}>{u.name} ({u.shortName})</option>)}
+                      {universities.map(u => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                          {u.institutionType === "CERTIFICATION_BODY"
+                            ? " (Certification body)"
+                            : u.shortName ? ` (${u.shortName})` : ""}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -648,21 +710,21 @@ export default function AdmissionPage() {
                 </h2>
 
                 <p className="text-sm text-muted mb-4">
-                  Accepted formats: JPG, PNG, PDF. Max size: 5MB per file.
+                  All document uploads are optional when you first apply. Admissions may request missing documents before verification. Accepted formats: JPG, PNG, WebP, PDF. Max size: 4MB per file.
                 </p>
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   {[
-                    ["photo", "Passport Photo", "image/*"],
-                    ["aadhaar", "Aadhaar Card", "image/*,.pdf"],
-                    ["tenthMarksheet", "10th Marksheet", "image/*,.pdf"],
-                    ["twelfthMarksheet", "12th Marksheet", "image/*,.pdf"],
+                    ["photo", "Passport Photo (Optional)", "image/jpeg,image/png,image/webp"],
+                    ["aadhaar", "Aadhaar Card (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
+                    ["tenthMarksheet", "10th Marksheet (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
+                    ["twelfthMarksheet", "12th Marksheet (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
                     [
                       "gradMarksheet",
                       "Graduation Marksheet (Optional)",
-                      "image/*,.pdf",
+                      "image/jpeg,image/png,image/webp,application/pdf",
                     ],
-                    ["otherDoc", "Other Document (Optional)", "image/*,.pdf"],
+                    ["otherDoc", "Other Document (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
                   ].map(([name, label, accept]) => (
                     <div key={name}>
                       <label className="block text-sm font-medium text-foreground mb-1">

@@ -28,3 +28,8 @@ A previously saved `AIIT_Course_Master_Database.xlsx` contains 506 historical/so
 ## Deployment
 
 Apply `drizzle/0009_university_fees.sql` before the new code. It refuses to proceed if any unscoped fee configurations exist and does not delete financial records. The migration also adds the SDMIT label if it is not already present. Run `npm test`, `npm run typecheck`, `npm run lint`, and `npm run build`, then verify production.
+
+
+## Institution catalogue additions
+
+Migration `drizzle/0015_university_catalog_additions.sql` adds the requested universities and Smart O System to the institution catalogue. Smart O System is classified as a **certification body**, not a university. The migration does not create course offerings, affiliations, websites, or fee configurations; those require separate verification and approval. Apply the migration before deploying the schema-dependent application changes.

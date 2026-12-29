@@ -27,6 +27,7 @@ export const universities = pgTable("universities", {
 
   name: varchar("name", { length: 255 }).notNull(),
   shortName: varchar("short_name", { length: 50 }),
+  institutionType: varchar("institution_type", { length: 50 }).default("UNIVERSITY").notNull(),
 
   location: varchar("location", { length: 255 }),
   logo: text("logo"),
@@ -153,6 +154,7 @@ export const leads = pgTable("leads", {
   leadId: varchar("lead_id", { length: 100 }).notNull().unique(),
 
   name: varchar("name", { length: 255 }).notNull(),
+  referenceName: varchar("reference_name", { length: 255 }),
   mobile: varchar("mobile", { length: 30 }),
   whatsapp: varchar("whatsapp", { length: 30 }),
   email: varchar("email", { length: 255 }),
@@ -2346,7 +2348,7 @@ export const studentNotices = pgTable("student_notices",{
  updatedAt:timestamp("updated_at",{withTimezone:true}).defaultNow().notNull(),
 },t=>[index("student_notices_course_idx").on(t.courseId,t.published,t.postedAt)]);
 
-/* Rate-limiting support for student mobile-based login (HMAC-hashed scope). */
+/* Shared HMAC-scoped login throttling for student and administrator authentication. */
 export const studentLoginAttempts = pgTable("student_login_attempts",{
  scopeHash:varchar("scope_hash",{length:64}).primaryKey(),
  failedCount:integer("failed_count").notNull().default(0),
