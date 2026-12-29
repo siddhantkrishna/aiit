@@ -9,7 +9,7 @@ import { FeeError, recoveryHash, validDate, indiaDate } from "@/lib/fees/rules";
 import { requireAdmin } from "@/lib/admin-auth";
 import { verifiedDocumentExtension } from "@/lib/document-validation";
 
-const MAX_DOCUMENT_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_DOCUMENT_FILE_SIZE = 4 * 1024 * 1024;
 const ALLOWED_DOCUMENT_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -45,7 +45,7 @@ async function uploadAdmissionDocuments(
       if (!(value instanceof File) || value.size === 0) continue;
 
       if (value.size > MAX_DOCUMENT_FILE_SIZE) {
-        throw new Error(`${definition.label} must be less than 5MB.`);
+        throw new Error(`${definition.label} must be 4MB or less.`);
       }
 
       if (!ALLOWED_DOCUMENT_TYPES.has(value.type)) {

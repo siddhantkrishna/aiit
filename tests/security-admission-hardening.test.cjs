@@ -78,3 +78,15 @@ test('admission document MIME declarations must match actual file signatures', (
   assert.equal(verifiedDocumentExtension('application/pdf', jpeg), null);
   assert.equal(verifiedDocumentExtension('image/gif', Buffer.from('GIF89a')), null);
 });
+
+
+test('admission submits form data separately from authenticated document uploads', () => {
+  const admissionPage = fs.readFileSync('src/app/admission/page.tsx', 'utf8');
+  const documentRoute = fs.readFileSync('src/app/api/applications/documents/route.ts', 'utf8');
+  assert.match(admissionPage, /formData\.delete\(key\)/);
+  assert.match(admissionPage, /\/api\/applications\/documents/);
+  assert.match(admissionPage, /MAX_DOCUMENT_UPLOAD_BYTES = 4 \* 1024 \* 1024/);
+  assert.match(documentRoute, /identity\(req\)/);
+  assert.match(documentRoute, /MAX_DOCUMENT_FILE_SIZE = 4 \* 1024 \* 1024/);
+  assert.match(documentRoute, /verifiedDocumentExtension/);
+});
