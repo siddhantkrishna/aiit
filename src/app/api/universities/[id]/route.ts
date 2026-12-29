@@ -18,6 +18,9 @@ export async function PUT(
       .set({
         name: body.name,
         shortName: body.shortName,
+        ...(body.institutionType === undefined ? {} : {
+          institutionType: body.institutionType === "CERTIFICATION_BODY" ? "CERTIFICATION_BODY" : "UNIVERSITY",
+        }),
         location: body.location,
         description: body.description,
         website: body.website,

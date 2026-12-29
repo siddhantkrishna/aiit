@@ -20,7 +20,8 @@ interface Course {
 interface University {
   id: number;
   name: string;
-  shortName: string;
+  shortName: string | null;
+  institutionType?: string | null;
   enabled: boolean;
 }
 
@@ -307,7 +308,14 @@ export default function AdmissionPage() {
                       onChange={e => { setSelectedUniversity(e.target.value); setSelectedCourse(""); setCourseSearch(""); setSelectedFee(null); }}
                       className="w-full px-3 py-2.5 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none">
                       <option value="">Choose university first</option>
-                      {universities.map(u => <option key={u.id} value={u.id}>{u.name} ({u.shortName})</option>)}
+                      {universities.map(u => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                          {u.institutionType === "CERTIFICATION_BODY"
+                            ? " (Certification body)"
+                            : u.shortName ? ` (${u.shortName})` : ""}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>

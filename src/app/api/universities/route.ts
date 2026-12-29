@@ -22,6 +22,7 @@ export async function POST(req: NextRequest) {
     const newUni = await db.insert(universities).values({
       name: body.name,
       shortName: body.shortName,
+      institutionType: body.institutionType === "CERTIFICATION_BODY" ? "CERTIFICATION_BODY" : "UNIVERSITY",
       location: body.location,
       description: body.description,
       website: body.website,

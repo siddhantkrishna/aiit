@@ -27,6 +27,7 @@ export const universities = pgTable("universities", {
 
   name: varchar("name", { length: 255 }).notNull(),
   shortName: varchar("short_name", { length: 50 }),
+  institutionType: varchar("institution_type", { length: 50 }).default("UNIVERSITY").notNull(),
 
   location: varchar("location", { length: 255 }),
   logo: text("logo"),

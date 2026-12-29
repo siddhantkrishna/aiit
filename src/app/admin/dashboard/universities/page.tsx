@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 interface University {
   id: number;
   name: string;
-  shortName: string;
+  shortName: string | null;
+  institutionType?: string | null;
   location: string;
   description: string;
   website: string;
@@ -15,6 +16,7 @@ interface University {
 const emptyUni = {
   name: "",
   shortName: "",
+  institutionType: "UNIVERSITY",
   location: "",
   description: "",
   website: "",
@@ -51,6 +53,7 @@ export default function UniversitiesManagement() {
     setForm({
       name: uni.name,
       shortName: uni.shortName || "",
+      institutionType: uni.institutionType || "UNIVERSITY",
       location: uni.location || "",
       description: uni.description || "",
       website: uni.website || "",
@@ -79,7 +82,7 @@ export default function UniversitiesManagement() {
   }
 
   async function deleteUni(id: number) {
-    if (!confirm("Delete this university?")) return;
+    if (!confirm("Delete this institution?")) return;
     await fetch(`/api/universities/${id}`, { method: "DELETE" });
     loadUnis();
   }
@@ -91,12 +94,12 @@ export default function UniversitiesManagement() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <p className="text-muted text-sm">{universities.length} universities</p>
+        <p className="text-muted text-sm">{universities.length} institutions</p>
         <button
           onClick={openAdd}
           className="px-4 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary-dark"
         >
-          + Add University
+          + Add Institution
         </button>
       </div>
 
@@ -105,11 +108,11 @@ export default function UniversitiesManagement() {
         <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-border p-6 w-full max-w-lg">
             <h2 className="text-lg font-bold mb-4">
-              {editing ? "Edit University" : "Add University"}
+              {editing ? "Edit Institution" : "Add Institution"}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
-                <label className="block text-sm font-medium mb-1">University Name *</label>
+                <label className="block text-sm font-medium mb-1">Institution Name *</label>
                 <input
                   required
                   value={form.name}
@@ -137,6 +140,17 @@ export default function UniversitiesManagement() {
                     placeholder="e.g., Bilaspur, CG"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Institution Type</label>
+                <select
+                  value={form.institutionType}
+                  onChange={(e) => setForm({ ...form, institutionType: e.target.value })}
+                  className="w-full px-3 py-2 border border-border rounded-lg text-sm outline-none focus:border-primary"
+                >
+                  <option value="UNIVERSITY">University</option>
+                  <option value="CERTIFICATION_BODY">Certification Body</option>
+                </select>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Description</label>
@@ -171,7 +185,7 @@ export default function UniversitiesManagement() {
                   type="submit"
                   className="flex-1 py-2 bg-primary text-white text-sm font-medium rounded-lg hover:bg-primary-dark"
                 >
-                  {editing ? "Update" : "Add University"}
+                  {editing ? "Update Institution" : "Add Institution"}
                 </button>
                 <button
                   type="button"
@@ -203,6 +217,9 @@ export default function UniversitiesManagement() {
                 <h3 className="font-bold text-foreground text-sm truncate">
                   {uni.name}
                 </h3>
+                <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${uni.institutionType === "CERTIFICATION_BODY" ? "bg-amber-50 text-amber-800" : "bg-blue-50 text-blue-700"}`}>
+                  {uni.institutionType === "CERTIFICATION_BODY" ? "Certification body" : "University"}
+                </span>
                 {uni.location && (
                   <p className="text-xs text-muted">{uni.location}</p>
                 )}
