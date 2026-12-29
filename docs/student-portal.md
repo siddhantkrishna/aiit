@@ -28,4 +28,4 @@ Admin dashboard navigation adds Student Attendance, Student Documents and Studen
 
 Migration `drizzle/0012_student_portal.sql` creates `student_attendance` and `student_notices` with RLS and denies anonymous/authenticated direct database access. All other existing tables are reused and existing records preserved.
 
-Mobile login lockout migration: `drizzle/0013_student_mobile_login_attempts.sql`. It stores only HMAC-hashed phone identifiers, not raw phone numbers or dates of birth; it is secured with RLS and denies direct anon/authenticated access. No existing student records are modified.
+Shared login lockout storage: `drizzle/0013_student_mobile_login_attempts.sql` provides HMAC-only, namespaced scopes. Student sign-in stores a digest of the registered mobile number; administrator sign-in stores separate digests of email and client IP. Raw identifiers are not written to this table. It is secured with RLS and denies direct anon/authenticated access. No existing student records are modified.
