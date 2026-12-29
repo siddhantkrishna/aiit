@@ -91,3 +91,23 @@ test('admission submits form data separately from authenticated document uploads
   assert.match(documentRoute, /verifiedDocumentExtension/);
   assert.match(documentRoute, /import \{ feeResponse, identity, sameOrigin \} from "@\/lib\/fees\/auth"/);
 });
+
+
+test('online and Tamnar inquiries capture and persist an optional reference name', () => {
+  const onlineForm = fs.readFileSync('src/app/online-inquiry/page.tsx', 'utf8');
+  const tamnarForm = fs.readFileSync('src/app/tamnar/inquiry/page.tsx', 'utf8');
+  const onlineRoute = fs.readFileSync('src/app/api/online-inquiry/route.ts', 'utf8');
+  const adminRoute = fs.readFileSync('src/app/api/admin/leads/route.ts', 'utf8');
+  const leadsPage = fs.readFileSync('src/app/admin/dashboard/leads/page.tsx', 'utf8');
+  const schema = fs.readFileSync('src/db/schema.ts', 'utf8');
+  const migration = fs.readFileSync('drizzle/0014_lead_reference_name.sql', 'utf8');
+
+  assert.match(onlineForm, /name="referenceName"/);
+  assert.match(tamnarForm, /name="referenceName"/);
+  assert.match(tamnarForm, /referenceName: String\(form\.get\("referenceName"\)/);
+  assert.match(onlineRoute, /referenceName: clean\(body\.referenceName, 120\)/);
+  assert.match(adminRoute, /referenceName: String\(body\.referenceName/);
+  assert.match(leadsPage, /lead\.referenceName/);
+  assert.match(schema, /referenceName: varchar\("reference_name"/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS reference_name/);
+});

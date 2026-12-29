@@ -52,6 +52,7 @@ export default function TamnarInquiryPage() {
 
     const payload = {
       name,
+      referenceName: String(form.get("referenceName") || "").trim(),
       qualification,
       location: address,
       mobile,
@@ -178,6 +179,19 @@ export default function TamnarInquiryPage() {
                     required
                     autoComplete="name"
                     placeholder="Enter your name / अपना नाम दर्ज करें"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-4 focus:ring-primary/10"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-2 block text-sm font-semibold text-slate-700">
+                    Reference Name / संदर्भ व्यक्ति का नाम
+                  </span>
+                  <input
+                    name="referenceName"
+                    type="text"
+                    maxLength={120}
+                    placeholder="Who referred you to AIIT? / आपको AIIT के बारे में किसने बताया?"
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-primary focus:ring-4 focus:ring-primary/10"
                   />
                 </label>

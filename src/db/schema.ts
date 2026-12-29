@@ -153,6 +153,7 @@ export const leads = pgTable("leads", {
   leadId: varchar("lead_id", { length: 100 }).notNull().unique(),
 
   name: varchar("name", { length: 255 }).notNull(),
+  referenceName: varchar("reference_name", { length: 255 }),
   mobile: varchar("mobile", { length: 30 }),
   whatsapp: varchar("whatsapp", { length: 30 }),
   email: varchar("email", { length: 255 }),

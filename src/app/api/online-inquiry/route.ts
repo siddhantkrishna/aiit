@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     const [lead] = await db.insert(leads).values({
       leadId,
       name,
+      referenceName: clean(body.referenceName, 120) || null,
       mobile,
       whatsapp: clean(body.whatsapp, 15).replace(/\D/g, "").slice(0, 10) || null,
       email: clean(body.email, 160) || null,

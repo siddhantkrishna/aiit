@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
       .values({
         leadId,
         name,
+        referenceName: String(body.referenceName || "").trim().slice(0, 120) || null,
         mobile,
         whatsapp:
           String(body.whatsapp || "").trim() || null,
