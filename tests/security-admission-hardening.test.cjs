@@ -89,4 +89,5 @@ test('admission submits form data separately from authenticated document uploads
   assert.match(documentRoute, /identity\(req\)/);
   assert.match(documentRoute, /MAX_DOCUMENT_FILE_SIZE = 4 \* 1024 \* 1024/);
   assert.match(documentRoute, /verifiedDocumentExtension/);
+  assert.match(documentRoute, /import \{ feeResponse, identity, sameOrigin \} from "@\/lib\/fees\/auth"/);
 });

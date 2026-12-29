@@ -3,8 +3,8 @@ import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { applications, documents } from "@/db/schema";
 import { supabase } from "@/lib/supabase";
-import { identity, sameOrigin } from "@/lib/fees/auth";
-import { FeeError, feeResponse } from "@/lib/fees/rules";
+import { feeResponse, identity, sameOrigin } from "@/lib/fees/auth";
+import { FeeError } from "@/lib/fees/rules";
 import { verifiedDocumentExtension } from "@/lib/document-validation";
 
 const MAX_DOCUMENT_FILE_SIZE = 4 * 1024 * 1024;
