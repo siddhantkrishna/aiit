@@ -648,21 +648,21 @@ export default function AdmissionPage() {
                 </h2>
 
                 <p className="text-sm text-muted mb-4">
-                  Accepted formats: JPG, PNG, PDF. Max size: 5MB per file.
+                  All document uploads are optional when you first apply. Admissions may request missing documents before verification. Accepted formats: JPG, PNG, WebP, PDF. Max size: 5MB per file.
                 </p>
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   {[
-                    ["photo", "Passport Photo", "image/*"],
-                    ["aadhaar", "Aadhaar Card", "image/*,.pdf"],
-                    ["tenthMarksheet", "10th Marksheet", "image/*,.pdf"],
-                    ["twelfthMarksheet", "12th Marksheet", "image/*,.pdf"],
+                    ["photo", "Passport Photo (Optional)", "image/jpeg,image/png,image/webp"],
+                    ["aadhaar", "Aadhaar Card (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
+                    ["tenthMarksheet", "10th Marksheet (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
+                    ["twelfthMarksheet", "12th Marksheet (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
                     [
                       "gradMarksheet",
                       "Graduation Marksheet (Optional)",
-                      "image/*,.pdf",
+                      "image/jpeg,image/png,image/webp,application/pdf",
                     ],
-                    ["otherDoc", "Other Document (Optional)", "image/*,.pdf"],
+                    ["otherDoc", "Other Document (Optional)", "image/jpeg,image/png,image/webp,application/pdf"],
                   ].map(([name, label, accept]) => (
                     <div key={name}>
                       <label className="block text-sm font-medium text-foreground mb-1">
