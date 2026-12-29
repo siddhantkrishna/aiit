@@ -56,6 +56,11 @@ test('PostgreSQL connection config strips insecure URL SSL overrides and require
   assert.equal(url.searchParams.has('ssl'), false);
   assert.equal(url.searchParams.get('application_name'), 'AIIT');
   assert.equal(config.ssl.rejectUnauthorized, true);
+  const ca = '-----BEGIN CERTIFICATE-----\\npublic-test-certificate\\n-----END CERTIFICATE-----';
+  const withCa = securePostgresPoolConfig('postgresql://user:pass@db.example/aiit?sslmode=require', ca);
+  assert.equal(withCa.ssl.ca, ca.replace(/\\\\n/g, '\\n'));
+  assert.equal(withCa.ssl.rejectUnauthorized, true);
+  assert.throws(() => securePostgresPoolConfig('postgresql://db.example/aiit', 'not a PEM certificate'), /PEM-encoded/);
   assert.throws(() => securePostgresPoolConfig('https://db.example/aiit'), /PostgreSQL/);
 });
 
