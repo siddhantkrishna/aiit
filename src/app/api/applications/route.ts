@@ -7,14 +7,15 @@ import { generateApplicationId } from "@/lib/utils";
 import { sameOrigin, applicantCookie, feeResponse } from "@/lib/fees/auth";
 import { FeeError, recoveryHash, validDate, indiaDate } from "@/lib/fees/rules";
 import { requireAdmin } from "@/lib/admin-auth";
+import { verifiedDocumentExtension } from "@/lib/document-validation";
 
 const MAX_DOCUMENT_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_DOCUMENT_TYPES = [
+const ALLOWED_DOCUMENT_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
   "application/pdf",
-];
+]);
 
 const ADMISSION_DOCUMENTS = [
   { key: "photo", label: "Passport Photo", required: false },
@@ -24,22 +25,6 @@ const ADMISSION_DOCUMENTS = [
   { key: "gradMarksheet", label: "Graduation Marksheet", required: false },
   { key: "otherDoc", label: "Other Document", required: false },
 ] as const;
-
-function getFileExtension(file: File) {
-  const original = file.name.split(".").pop()?.toLowerCase();
-  if (original && /^[a-z0-9]{1,8}$/.test(original)) return original;
-
-  switch (file.type) {
-    case "application/pdf":
-      return "pdf";
-    case "image/png":
-      return "png";
-    case "image/webp":
-      return "webp";
-    default:
-      return "jpg";
-  }
-}
 
 async function uploadAdmissionDocuments(
   applicationId: string,
@@ -63,13 +48,16 @@ async function uploadAdmissionDocuments(
         throw new Error(`${definition.label} must be less than 5MB.`);
       }
 
-      if (!ALLOWED_DOCUMENT_TYPES.includes(value.type)) {
+      if (!ALLOWED_DOCUMENT_TYPES.has(value.type)) {
         throw new Error(`${definition.label} must be JPG, PNG, WebP, or PDF.`);
       }
 
-      const extension = getFileExtension(value);
-      const objectPath = `applications/${applicationId}/${definition.key}.${extension}`;
       const buffer = Buffer.from(await value.arrayBuffer());
+      const extension = verifiedDocumentExtension(value.type, buffer);
+      if (!extension || (definition.key === "photo" && extension === "pdf")) {
+        throw new Error(`${definition.label} must be a genuine supported file. Photos must be JPG, PNG, or WebP.`);
+      }
+      const objectPath = `applications/${applicationId}/${definition.key}.${extension}`;
 
       const { error } = await supabase.storage.from("documents").upload(objectPath, buffer, {
         contentType: value.type,
@@ -86,7 +74,7 @@ async function uploadAdmissionDocuments(
       rows.push({
         applicationId,
         docType: definition.key,
-        fileName: value.name,
+        fileName: value.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 500) || `${definition.label}.${extension}`,
         filePath: data.publicUrl,
         fileSize: value.size,
       });
