@@ -32,23 +32,14 @@ test("captured Razorpay payments create a student with the registered mobile as 
   assert.match(reconcile, /setStudentCookie/);
 });
 
-test("student OTP login stays hidden until configured and verifies MSG91 success explicitly", () => {
-  const send = fs.readFileSync("src/app/api/student/otp/route.ts", "utf8");
-  const verify = fs.readFileSync("src/app/api/student/otp/verify/route.ts", "utf8");
-  const resend = fs.readFileSync("src/app/api/student/otp/resend/route.ts", "utf8");
+test("student portal keeps DOB login with Student ID as the registered mobile number", () => {
   const dashboard = fs.readFileSync("src/components/StudentDashboard.tsx", "utf8");
   const env = fs.readFileSync(".env.example", "utf8");
-
-  assert.match(send, /MSG91_AUTH_KEY/);
-  assert.match(send, /MSG91_STUDENT_OTP_TEMPLATE_ID/);
-  assert.match(send, /mobileLoginBlocked/);
-  assert.match(send, /studentOtpSendScope/);
-  assert.match(verify, /result\?\.type !== "success"/);
-  assert.match(verify, /setStudentCookie/);
-  assert.match(resend, /api\/v5\/otp\/retry/);
-  assert.match(dashboard, /resendOtp/);
-  assert.match(dashboard, /Sign in with OTP instead/);
-  assert.match(dashboard, /Use date of birth instead/);
   assert.match(dashboard, /Student ID \(registered mobile number\)/);
-  assert.match(env, /MSG91_STUDENT_OTP_TEMPLATE_ID=/);
+  assert.match(dashboard, /Date of birth/);
+  assert.doesNotMatch(dashboard, /OTP/i);
+  assert.doesNotMatch(env, /MSG91_STUDENT_OTP_TEMPLATE_ID/);
+  assert.equal(fs.existsSync("src/app/api/student/otp/route.ts"), false);
+  assert.equal(fs.existsSync("src/app/api/student/otp/verify/route.ts"), false);
+  assert.equal(fs.existsSync("src/app/api/student/otp/resend/route.ts"), false);
 });

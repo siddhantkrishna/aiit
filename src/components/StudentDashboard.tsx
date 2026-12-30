@@ -74,7 +74,6 @@ function IdentityCard({s,photoId}:{s:Student;photoId:number|null}){
 export default function StudentDashboard(){
  const [data,setData]=useState<Portal|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[tab,setTab]=useState<Tab>("overview");
  const [login,setLogin]=useState({mobile:"",dob:""}),[loginBusy,setLoginBusy]=useState(false);
- const [loginMode,setLoginMode]=useState<"dob"|"otp">("dob"),[otpEnabled,setOtpEnabled]=useState(false),[otpSent,setOtpSent]=useState(false),[otp,setOtp]=useState("");
  const [showEnrollmentWelcome,setShowEnrollmentWelcome]=useState(false);
  const [service,setService]=useState({type:serviceTypes[0],message:""}),[serviceBusy,setServiceBusy]=useState(false);
  const [docType,setDocType]=useState(docTypes[0]),[file,setFile]=useState<File|null>(null),[uploadBusy,setUploadBusy]=useState(false),[notice,setNotice]=useState("");
@@ -90,57 +89,15 @@ export default function StudentDashboard(){
  },[]);
  useEffect(()=>{startTransition(()=>{void load();});},[load]);
  useEffect(()=>{
-  fetch("/api/student/otp",{cache:"no-store"})
-   .then(async response=>response.ok?response.json():{enabled:false})
-   .then(result=>{if(result.enabled){setOtpEnabled(true);setLoginMode("otp");}})
-   .catch(()=>undefined);
   const params=new URLSearchParams(window.location.search);
   if(params.get("welcome")==="1"){
    setShowEnrollmentWelcome(true);
    window.history.replaceState(null,"",window.location.pathname);
   }
  },[]);
- async function sendOtp(e?:React.SyntheticEvent){
-  e?.preventDefault();
-  if(loginBusy)return;
-  setLoginBusy(true);setError("");setNotice("");
-  try{
-   const res=await fetch("/api/student/otp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({studentId:login.mobile})});
-   const json=await res.json();
-   if(!res.ok)throw new Error(json.error||"Unable to send OTP.");
-   setOtpSent(true);setNotice(json.message||"If this Student ID belongs to an active account, an OTP has been sent.");
-  }catch(e){setError(e instanceof Error?e.message:"Unable to send OTP.");}
-  finally{setLoginBusy(false);}
- }
- async function resendOtp(){
-  if(loginBusy||!otpSent)return;
-  setLoginBusy(true);setError("");setNotice("");
-  try{
-   const res=await fetch("/api/student/otp/resend",{
-    method:"POST",
-    headers:{"content-type":"application/json"},
-    body:JSON.stringify({studentId:login.mobile}),
-   });
-   const json=await res.json();
-   if(!res.ok)throw new Error(json.error||"Unable to resend OTP.");
-   setNotice(json.message||"A fresh delivery attempt was requested for your login OTP.");
-  }catch(e){setError(e instanceof Error?e.message:"Unable to resend OTP.");}
-  finally{setLoginBusy(false);}
- }
- async function signIn(e:React.FormEvent){
-  e.preventDefault();setLoginBusy(true);setError("");
-  try{
-   const otpMode=loginMode==="otp";
-   const res=await fetch(otpMode?"/api/student/otp/verify":"/api/student/login",{
-    method:"POST",
-    headers:{"content-type":"application/json"},
-    body:JSON.stringify(otpMode?{studentId:login.mobile,otp}:{studentId:login.mobile,mobile:login.mobile,dob:login.dob}),
-   });
-   const json=await res.json();
-   if(!res.ok)throw new Error(json.error||"Sign-in failed");
-   setLogin({mobile:"",dob:""});setOtp("");setOtpSent(false);await load();
-  }catch(e){setError(e instanceof Error?e.message:"Sign-in failed");}
-  finally{setLoginBusy(false);}
+ async function signIn(e:React.FormEvent){e.preventDefault();setLoginBusy(true);setError("");
+  try{const res=await fetch("/api/student/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(login)});const json=await res.json();if(!res.ok)throw new Error(json.error||"Sign-in failed");setLogin({mobile:"",dob:""});await load();}
+  catch(e){setError(e instanceof Error?e.message:"Sign-in failed");}finally{setLoginBusy(false);}
  }
  async function signOut(){await fetch("/api/student/logout",{method:"POST"});setData(null);setTab("overview");setLogin({mobile:"",dob:""});}
  async function submitRequest(e:React.FormEvent){e.preventDefault();setServiceBusy(true);setNotice("");try{
@@ -158,24 +115,13 @@ export default function StudentDashboard(){
   <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
    <Link href="/" className="flex items-center gap-3"><Image src="/images/aiit-logo.png" alt="AIIT" width={45} height={45}/><span className="text-lg font-bold text-slate-900">AIIT College</span></Link>
    <p className="mt-9 text-xs font-bold uppercase tracking-[.2em] text-blue-700">Student portal</p><h1 className="mt-2 text-3xl font-bold text-slate-950">Welcome back.</h1>
-   <p className="mt-2 text-sm leading-6 text-slate-500">Your Student ID is your registered 10-digit mobile number.</p>
+   <p className="mt-2 text-sm leading-6 text-slate-500">Sign in using your Student ID (your registered 10-digit mobile number) and date of birth.</p>
    {error&&<p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-   {notice&&<p role="status" className="mt-5 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{notice}</p>}
-   <form onSubmit={loginMode==="otp"&&!otpSent?sendOtp:signIn} className="mt-7 space-y-4">
-    <label className="block text-sm font-medium text-slate-700">Student ID (registered mobile number)<input className={input+" mt-2"} required autoComplete="tel-national" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={login.mobile} onChange={e=>{setLogin({...login,mobile:e.target.value});setOtpSent(false);setOtp("");}} placeholder="10-digit mobile number"/></label>
-    {otpEnabled&&loginMode==="otp" ? <>
-      {otpSent&&<label className="block text-sm font-medium text-slate-700">6-digit OTP<input className={input+" mt-2"} required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otp} onChange={e=>setOtp(e.target.value)} placeholder="Enter the code sent by SMS"/></label>}
-      <button disabled={loginBusy||!login.mobile} className="w-full rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{loginBusy?(otpSent?"Verifying…":"Sending OTP…"):(otpSent?"Verify & Sign In":"Send OTP")}</button>
-      {otpSent&&<button type="button" disabled={loginBusy} onClick={()=>void resendOtp()} className="w-full rounded-lg border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 disabled:opacity-50">Resend OTP</button>}
-      <button type="button" onClick={()=>{setLoginMode("dob");setOtpSent(false);setOtp("");setError("");setNotice("");}} className="w-full text-sm font-semibold text-blue-700">Use date of birth instead</button>
-    </> : <>
-      <label className="block text-sm font-medium text-slate-700">Date of birth<input className={input+" mt-2"} type="date" required value={login.dob} onChange={e=>setLogin({...login,dob:e.target.value})}/></label>
-      <button disabled={loginBusy} className="w-full rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{loginBusy?"Verifying…":"Open Student Portal"}</button>
-      {otpEnabled&&<button type="button" onClick={()=>{setLoginMode("otp");setOtpSent(false);setError("");setNotice("");}} className="w-full text-sm font-semibold text-blue-700">Sign in with OTP instead</button>}
-    </>}
-   </form>
-   {!otpEnabled&&<p className="mt-3 text-xs leading-5 text-slate-500">OTP sign-in will be available when AIIT&apos;s SMS provider is configured. You can sign in with your date of birth for now.</p>}
-   <p className="mt-5 text-xs leading-5 text-slate-500">Not enrolled yet? Submit an admission application. If your registered mobile number has changed, contact admissions for verification.</p>
+   <form onSubmit={signIn} className="mt-7 space-y-4">
+    <label className="block text-sm font-medium text-slate-700">Student ID (registered mobile number)<input className={input+" mt-2"} required autoComplete="tel-national" inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} value={login.mobile} onChange={e=>setLogin({...login,mobile:e.target.value})} placeholder="10-digit mobile number"/></label>
+    <label className="block text-sm font-medium text-slate-700">Date of birth<input className={input+" mt-2"} type="date" required value={login.dob} onChange={e=>setLogin({...login,dob:e.target.value})}/></label>
+    <button disabled={loginBusy} className="w-full rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{loginBusy?"Verifying…":"Open Student Portal"}</button>
+   </form><p className="mt-5 text-xs leading-5 text-slate-500">Not enrolled yet? Submit an admission application. If you cannot access your account, contact admissions to verify your registered mobile number.</p>
    <Link href="/admission" className="mt-4 inline-block text-sm font-semibold text-blue-700">Apply for admission</Link>
   </div></main>;
  const s=data.student;
@@ -188,8 +134,8 @@ export default function StudentDashboard(){
      <Link href="/" className="flex items-center gap-3"><Image src="/images/aiit-logo.png" alt="AIIT" width={38} height={38}/><span><strong className="block text-sm">AIIT College</strong><span className="text-[10px] text-slate-500">STUDENT CAMPUS</span></span></Link>
      <div className="flex items-center gap-2"><span className="hidden text-sm text-slate-600 sm:block">{s.studentId}</span><button onClick={()=>void load()} title="Refresh" className="rounded-lg border p-2 text-slate-600"><RefreshCw size={17}/></button><button onClick={()=>void signOut()} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium"><LogOut size={16}/> Sign out</button></div>
    </div></div>
-   {showEnrollmentWelcome&&<div className="mx-auto max-w-7xl px-4 pt-5"><div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900"><p className="font-semibold">Payment confirmed. Your AIIT student registration is active.</p><p className="mt-1">Your Student ID is <strong>{s.studentId}</strong>. Use this registered mobile number for future sign-in.</p></div></div>}
-   <div className="mx-auto grid max-w-7xl gap-6 px-4 py-7 lg:grid-cols-[235px_minmax(0,1fr)]">
+   {showEnrollmentWelcome&&<div className="mx-auto max-w-7xl px-4 pt-5"><div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900"><p className="font-semibold">Payment confirmed. Your AIIT student registration is active.</p><p className="mt-1">Your Student ID is <strong>{s.studentId}</strong>. Use this registered mobile number and your date of birth for future sign-in.</p></div></div>}
+   <div className="mx-auto grid max-w-7xl gap-6 px-4 py-7 lg:grid-cols-[235px_minmax(0,1fr)]
     <aside className="hidden lg:block"><div className="sticky top-6 rounded-2xl border bg-white p-3 shadow-sm">{tabs(nav.map(n=>n.id))}<div className="mt-4 border-t px-3 pt-4 text-xs text-slate-500">Questions? <Link className="font-semibold text-blue-700" href="/contact">Contact the office</Link></div></div></aside>
     <div className="min-w-0">
      <nav aria-label="Student portal navigation" className="mb-6 flex gap-2 overflow-x-auto rounded-xl border bg-white p-2 lg:hidden">{nav.map(({id,label})=><button key={id} onClick={()=>setTab(id)} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${tab===id?"bg-blue-700 text-white":"text-slate-600"}`}>{label}</button>)}</nav>
