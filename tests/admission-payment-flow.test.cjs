@@ -35,6 +35,7 @@ test("captured Razorpay payments create a student with the registered mobile as 
 test("student OTP login stays hidden until configured and verifies MSG91 success explicitly", () => {
   const send = fs.readFileSync("src/app/api/student/otp/route.ts", "utf8");
   const verify = fs.readFileSync("src/app/api/student/otp/verify/route.ts", "utf8");
+  const resend = fs.readFileSync("src/app/api/student/otp/resend/route.ts", "utf8");
   const dashboard = fs.readFileSync("src/components/StudentDashboard.tsx", "utf8");
   const env = fs.readFileSync(".env.example", "utf8");
 
@@ -44,6 +45,8 @@ test("student OTP login stays hidden until configured and verifies MSG91 success
   assert.match(send, /studentOtpSendScope/);
   assert.match(verify, /result\?\.type !== "success"/);
   assert.match(verify, /setStudentCookie/);
+  assert.match(resend, /api\/v5\/otp\/retry/);
+  assert.match(dashboard, /resendOtp/);
   assert.match(dashboard, /Sign in with OTP instead/);
   assert.match(dashboard, /Use date of birth instead/);
   assert.match(dashboard, /Student ID \(registered mobile number\)/);

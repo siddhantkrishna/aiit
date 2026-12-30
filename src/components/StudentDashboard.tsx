@@ -112,6 +112,21 @@ export default function StudentDashboard(){
   }catch(e){setError(e instanceof Error?e.message:"Unable to send OTP.");}
   finally{setLoginBusy(false);}
  }
+ async function resendOtp(){
+  if(loginBusy||!otpSent)return;
+  setLoginBusy(true);setError("");setNotice("");
+  try{
+   const res=await fetch("/api/student/otp/resend",{
+    method:"POST",
+    headers:{"content-type":"application/json"},
+    body:JSON.stringify({studentId:login.mobile}),
+   });
+   const json=await res.json();
+   if(!res.ok)throw new Error(json.error||"Unable to resend OTP.");
+   setNotice(json.message||"A fresh delivery attempt was requested for your login OTP.");
+  }catch(e){setError(e instanceof Error?e.message:"Unable to resend OTP.");}
+  finally{setLoginBusy(false);}
+ }
  async function signIn(e:React.FormEvent){
   e.preventDefault();setLoginBusy(true);setError("");
   try{
@@ -151,7 +166,7 @@ export default function StudentDashboard(){
     {otpEnabled&&loginMode==="otp" ? <>
       {otpSent&&<label className="block text-sm font-medium text-slate-700">6-digit OTP<input className={input+" mt-2"} required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otp} onChange={e=>setOtp(e.target.value)} placeholder="Enter the code sent by SMS"/></label>}
       <button disabled={loginBusy||!login.mobile} className="w-full rounded-lg bg-blue-700 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">{loginBusy?(otpSent?"Verifying…":"Sending OTP…"):(otpSent?"Verify & Sign In":"Send OTP")}</button>
-      {otpSent&&<button type="button" disabled={loginBusy} onClick={()=>void sendOtp()} className="w-full rounded-lg border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 disabled:opacity-50">Resend OTP</button>}
+      {otpSent&&<button type="button" disabled={loginBusy} onClick={()=>void resendOtp()} className="w-full rounded-lg border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 disabled:opacity-50">Resend OTP</button>}
       <button type="button" onClick={()=>{setLoginMode("dob");setOtpSent(false);setOtp("");setError("");setNotice("");}} className="w-full text-sm font-semibold text-blue-700">Use date of birth instead</button>
     </> : <>
       <label className="block text-sm font-medium text-slate-700">Date of birth<input className={input+" mt-2"} type="date" required value={login.dob} onChange={e=>setLogin({...login,dob:e.target.value})}/></label>
