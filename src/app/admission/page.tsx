@@ -2,7 +2,7 @@
 
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { courseDisplayName, matchingCourses, resolveTypedCourse, universityCourses } from "@/lib/course-search";
 import Image from "next/image";
 import Link from "next/link";
@@ -74,7 +74,6 @@ export default function AdmissionPage() {
   const [selectedUniversity, setSelectedUniversity] = useState("");
   const [selectedCourse, setSelectedCourse] = useState("");
   const [courseSearch, setCourseSearch] = useState("");
-  const courseDropdownRef = useRef<HTMLSelectElement>(null);
   const [selectedFee, setSelectedFee] = useState<{ originalAmount: number; semesters: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -139,6 +138,15 @@ export default function AdmissionPage() {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (loading) return;
+
+    const selectedCourseExists = availableCourses.some(
+      course => String(course.id) === selectedCourse,
+    );
+    if (!selectedCourseExists) {
+      setError("Please choose a course from the suggestions before continuing.");
+      document.getElementById("course-search")?.focus();
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -320,63 +328,41 @@ export default function AdmissionPage() {
                   </div>
                   <div>
                     <label htmlFor="course-search" className="block text-sm font-medium text-foreground mb-1">
-                      Search Course
+                      Select Course <span className="text-red-500">*</span>
                     </label>
                     <input
                       id="course-search"
                       type="search"
+                      required
                       autoComplete="off"
                       list="aiit-course-suggestions"
                       value={courseSearch}
                       disabled={!selectedUniversity}
-                      placeholder={selectedUniversity ? "Type DCA, MBA, course name..." : "Select university first"}
+                      placeholder={selectedUniversity ? "Search and select a course..." : "Select university first"}
                       aria-describedby="course-search-help"
                       onChange={e => handleCourseSearch(e.target.value)}
                       onKeyDown={e => {
                         if (e.key === "Enter") {
-                          e.preventDefault();
                           const course = resolveTypedCourse(availableCourses, courseSearch);
-                          if (course) chooseCourse(String(course.id));
-                          else if (filteredCourses.length > 0) courseDropdownRef.current?.focus();
+                          if (course) {
+                            e.preventDefault();
+                            chooseCourse(String(course.id));
+                          }
                         }
                       }}
                       className="w-full px-3 py-2.5 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none disabled:opacity-60"
                     />
+                    <input type="hidden" name="courseId" value={selectedCourse} />
                     <datalist id="aiit-course-suggestions">
                       {availableCourses.map(course => (
                         <option key={course.id} value={courseDisplayName(course)} />
                       ))}
                     </datalist>
-                    <p id="course-search-help" className="mt-1 text-xs text-slate-500">
-                      Type to filter courses, choose a suggestion, or use the dropdown.
+                    <p id="course-search-help" aria-live="polite" className="mt-1 text-xs text-slate-500">
+                      {selectedCourse
+                        ? "Course selected"
+                        : `${filteredCourses.length} matching course(s) — choose a suggestion from the list.`}
                     </p>
-                  </div>
-                  <div>
-                    <label htmlFor="course-select" className="block text-sm font-medium text-foreground mb-1">
-                      Select Course <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      ref={courseDropdownRef}
-                      id="course-select"
-                      name="courseId"
-                      required
-                      disabled={!selectedUniversity}
-                      value={selectedCourse}
-                      onChange={e => chooseCourse(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none disabled:opacity-60"
-                    >
-                      <option value="">{!selectedUniversity
-                        ? "Select university first"
-                        : filteredCourses.length === 0 ? "No matching courses" : "Choose course"}</option>
-                      {filteredCourses.map(course => (
-                        <option key={course.id} value={course.id}>{courseDisplayName(course)}</option>
-                      ))}
-                    </select>
-                    {selectedUniversity && (
-                      <p aria-live="polite" className="mt-1 text-xs text-slate-500">
-                        {selectedCourse ? "Course selected" : `${filteredCourses.length} matching course(s)`}
-                      </p>
-                    )}
                   </div>
                   {selectedCourse && <p aria-live="polite" className="col-span-full text-sm text-slate-600">
                     {selectedFee
