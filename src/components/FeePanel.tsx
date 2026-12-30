@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { portal } from "@/lib/fees/service";
 
 type Portal = Awaited<ReturnType<typeof portal>>;
@@ -25,7 +25,19 @@ async function checkoutScript() {
   });
   if (!window.Razorpay) throw new Error("Checkout is unavailable. Please retry.");
 }
-export default function FeePanel({ studentId, applicationId, admin = false }: { studentId?: number; applicationId?: number; admin?: boolean }) {
+export default function FeePanel({
+  studentId,
+  applicationId,
+  admin = false,
+  autoSelectSemester = false,
+  documentsPending = false,
+}: {
+  studentId?: number;
+  applicationId?: number;
+  admin?: boolean;
+  autoSelectSemester?: boolean;
+  documentsPending?: boolean;
+}) {
   const [data, setData] = useState<Portal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,7 +48,9 @@ export default function FeePanel({ studentId, applicationId, admin = false }: { 
   const [needsLogin, setNeedsLogin] = useState(false);
   const [loginMode, setLoginMode] = useState("student");
   const [showPlanChoices, setShowPlanChoices] = useState(false);
-  const [login, setLogin] = useState({ studentId: "", mobile: "", dob: "", applicationId: "", recoveryCode: "" });
+  const [newApplicantRecoveryCode, setNewApplicantRecoveryCode] = useState("");
+  const [login, setLogin] = useState({ mobile: "", dob: "", applicationId: "", recoveryCode: "" });
+  const semesterPlanRequested = useRef(false);
   const query = new URLSearchParams(studentId ? { studentId: String(studentId) } : applicationId ? { applicationId: String(applicationId) } : {}).toString();
   const load = useCallback(() => fetch(`/api/fees?${query}`, { cache: "no-store" }).then(async response => {
     const result = await response.json();
@@ -46,6 +60,33 @@ export default function FeePanel({ studentId, applicationId, admin = false }: { 
     setData(result); setNeedsLogin(false);
   }).catch(e => setError(e instanceof Error ? e.message : "Unable to load fees.")).finally(() => setLoading(false)), [query]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const code = sessionStorage.getItem("aiit-admission-recovery-code");
+    if (code) setNewApplicantRecoveryCode(code);
+  }, []);
+
+  useEffect(() => {
+    if (
+      !autoSelectSemester ||
+      admin ||
+      needsLogin ||
+      !data?.configuration ||
+      data.plan?.kind === "semester" ||
+      data.plan?.locked ||
+      semesterPlanRequested.current
+    ) return;
+
+    semesterPlanRequested.current = true;
+    setBusy(true);
+    setError("");
+    void feeRequest("/api/fees/plan", { plan: "semester" })
+      .then(() => load())
+      .catch(e => {
+        semesterPlanRequested.current = false;
+        setError(e instanceof Error ? e.message : "Unable to prepare the semester payment schedule.");
+      })
+      .finally(() => setBusy(false));
+  }, [autoSelectSemester, admin, needsLogin, data, load]);
   async function run(action: () => Promise<unknown>) {
     if (busy) return; setBusy(true); setError(""); setMessage("");
     try { await action(); await load(); } catch (e) { setError(e instanceof Error ? e.message : "Request failed."); }
@@ -63,6 +104,12 @@ export default function FeePanel({ studentId, applicationId, admin = false }: { 
         handler: async (result: CheckoutResponse) => {
           try {
             const verified = await feeRequest("/api/fees/verify", { id: order.id, ...result });
+            if (verified.success && verified.studentId) {
+              sessionStorage.removeItem("aiit-admission-recovery-code");
+              setMessage(`Payment confirmed. Your Student ID is ${verified.studentId}. Opening your student portal…`);
+              window.location.assign("/student?welcome=1");
+              return;
+            }
             setMessage(verified.success ? "Payment captured and verified. Your receipt is available below." : "Payment confirmation is pending. Refresh or check payment status shortly.");
             await load();
           } catch (e) { setError(e instanceof Error ? e.message : "Confirmation delayed. Check payment status below."); }
@@ -75,27 +122,57 @@ export default function FeePanel({ studentId, applicationId, admin = false }: { 
     } catch (e) { setError(e instanceof Error ? e.message : "Checkout failed."); setBusy(false); }
   }
   return <section className="space-y-5" aria-label="Fees and Payments">
+    {newApplicantRecoveryCode && (
+      <details className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">
+        <summary className="cursor-pointer text-sm font-semibold text-blue-950">Save your private payment recovery code</summary>
+        <p className="mt-2 text-xs leading-5 text-blue-900">Keep this code private. You may need it with your Application ID if you resume payment on another device.</p>
+        <code className="mt-3 block break-all rounded-lg bg-white px-3 py-2 text-sm text-slate-800">{newApplicantRecoveryCode}</code>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => { void navigator.clipboard.writeText(newApplicantRecoveryCode).then(() => setMessage("Recovery code copied.")).catch(() => setError("Copy is unavailable in this browser. Select the code and copy it manually.")); }} className="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-800">Copy code</button>
+          <button type="button" onClick={() => { setNewApplicantRecoveryCode(""); sessionStorage.removeItem("aiit-admission-recovery-code"); }} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">I have saved it</button>
+        </div>
+      </details>
+    )}
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">{error}</p>}
     {message && <p role="status" className="rounded-lg bg-blue-50 p-4 text-blue-900">{message}</p>}
     {loading && <p role="status">Loading fees…</p>}
     {needsLogin && !admin && <form className="space-y-4 rounded-xl border bg-white p-6" onSubmit={e => { e.preventDefault(); void run(async () => { await feeRequest(loginMode === "student" ? "/api/student/login" : "/api/fees/session", login); }); }}>
       <h2 className="text-xl font-bold">Sign in to My Fees &amp; Payments</h2>
       <label className="block">Sign in as<select className={inputClass} value={loginMode} onChange={e => setLoginMode(e.target.value)}><option value="student">Enrolled student</option><option value="applicant">Admission applicant / resume payment</option></select></label>
-      {loginMode === "student" ? <div className="grid gap-4 sm:grid-cols-3">
-        <label>Student ID<input className={inputClass} required value={login.studentId} onChange={e => setLogin({ ...login, studentId: e.target.value })} /></label>
-        <label>Registered mobile<input className={inputClass} required inputMode="numeric" maxLength={10} value={login.mobile} onChange={e => setLogin({ ...login, mobile: e.target.value })} /></label>
+      {loginMode === "student" ? <div className="grid gap-4 sm:grid-cols-2">
+        <label>Student ID (registered mobile number)<input className={inputClass} required inputMode="numeric" maxLength={10} value={login.mobile} onChange={e => setLogin({ ...login, mobile: e.target.value })} /></label>
         <label>Date of birth<input className={inputClass} type="date" required value={login.dob} onChange={e => setLogin({ ...login, dob: e.target.value })} /></label>
       </div> : <div className="grid gap-4 sm:grid-cols-2"><label>Application ID<input className={inputClass} required value={login.applicationId} onChange={e => setLogin({ ...login, applicationId: e.target.value })} /></label><label>Private recovery code<input className={inputClass} type="password" autoComplete="off" required value={login.recoveryCode} onChange={e => setLogin({ ...login, recoveryCode: e.target.value })} /></label></div>}
       <button className={buttonClass} disabled={busy}>Sign in</button>
-      <p className="text-sm text-slate-600">Applicants: use the code shown after submission. For older applications or a lost code, contact admissions to verify your identity.</p>
+      <p className="text-sm text-slate-600">Applicants can resume with their Application ID and saved recovery code. For a lost code, contact admissions for identity verification.</p>
     </form>}
     {data && <>
       <div className="rounded-xl border bg-white p-6"><p className="text-sm text-blue-700">{data.person.applicationRef} {data.person.studentRef}</p><h2 className="text-2xl font-bold">{data.person.name}</h2><p className="text-slate-600">{data.person.course}</p></div>
       {admin && data.person.applicationId && <form className="space-y-3 rounded-xl border bg-white p-5" onSubmit={e => { e.preventDefault(); void run(async () => { const result = await feeRequest("/api/admin/payments/actions", { action: "reset_applicant_access", applicationId: data.person.applicationId, reason: recoveryReason }); setRecovery(result.recoveryCode); }); }}>
         <h3 className="font-bold">Issue / reset applicant payment recovery code</h3><label className="block text-sm">Identity verification and audit reason<input className={inputClass} required minLength={10} value={recoveryReason} onChange={e => setRecoveryReason(e.target.value)} /></label><button className={buttonClass} disabled={busy}>Issue private code</button>{recovery && <div><p className="text-sm">Share securely with the verified applicant. Existing sessions expire within 8 hours.</p><code className="block break-all bg-slate-100 p-3">{recovery}</code></div>}
       </form>}
-      {!data.configuration && !data.plan && <p className="rounded-lg bg-amber-50 p-4 text-amber-900">Accounts must configure an approved fee for this university and course before payment is available.</p>}
-      {data.configuration && (!data.plan || (showPlanChoices && !data.plan.locked)) && (
+      {autoSelectSemester && data.person.applicationRef && (
+        <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+          <p className="font-semibold">Your application is saved.</p>
+          <p className="mt-1">Application ID: {data.person.applicationRef}</p>
+          <p className="mt-1">After your first successful semester payment, your student account will be activated. Your Student ID will be your registered mobile number: <strong>{data.person.mobile}</strong>.</p>
+        </div>
+      )}
+      {documentsPending && (
+        <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Your application was saved, but one or more documents could not be uploaded. You can share them with admissions later using your Application ID.
+        </p>
+      )}
+      {!data.configuration && !data.plan && <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
+        <h3 className="font-semibold">Semester fee schedule is not ready yet</h3>
+        <p className="mt-2 text-sm leading-6">Accounts has not configured an approved fee and semester-wise installment amounts for this university and course. No payment will be collected until the official schedule is configured. Please contact AIIT admissions; your application is already saved.</p>
+      </div>}
+      {autoSelectSemester && data.configuration && !data.plan && (
+        <div role="status" className="rounded-xl border bg-white p-5 text-sm text-slate-600">
+          Preparing your semester-wise payment schedule…
+        </div>
+      )}
+      {data.configuration && !autoSelectSemester && (!data.plan || (showPlanChoices && !data.plan.locked)) && (
         <div className="space-y-3">
           <h3 className="text-xl font-bold text-slate-900">Choose how you want to pay</h3>
           <p className="text-sm text-slate-600">No payment deadlines. You can pay any semester whenever you want.</p>
@@ -179,7 +256,15 @@ export default function FeePanel({ studentId, applicationId, admin = false }: { 
       <div className="flex flex-wrap gap-3"><button className={buttonClass} disabled={busy} onClick={() => void load()}>Refresh fee status</button>
         {!admin && <><button className={buttonClass} disabled={busy} onClick={() => void run(async () => {
           const orders = await feeRequest("/api/fees/pending");
-          for (const order of orders) await feeRequest(`/api/fees/orders/${order.id}`, {});
+          for (const order of orders) {
+            const checked = await feeRequest(`/api/fees/orders/${order.id}`, {});
+            if (checked.studentId) {
+              sessionStorage.removeItem("aiit-admission-recovery-code");
+              setMessage(`Payment verified. Your Student ID is ${checked.studentId}. Opening your student portal…`);
+              window.location.assign("/student?welcome=1");
+              return;
+            }
+          }
           setMessage("Payment status checked with Razorpay.");
         })}>Check payment confirmation</button><button className="rounded-lg border px-4 py-2" disabled={busy} onClick={() => void run(async () => { await feeRequest("/api/fees/logout", {}); setData(null); })}>Sign out</button></>}
       </div>

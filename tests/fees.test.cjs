@@ -40,11 +40,12 @@ const signed = raw => createHmac('sha256',process.env.RAZORPAY_WEBHOOK_SECRET).u
 let fixtureNumber=0;
 async function applicant() {
   const i=++fixtureNumber;
+  const mobile=String(8000000000+i);
   const [university]=await database.insert(schema.universities).values({name:`Test University ${i}`,enabled:true}).returning();
   const [course]=await database.insert(schema.courses).values({name:`Test course ${i}`,enabled:true,universityId:university.id}).returning();
-  const [application]=await database.insert(schema.applications).values({applicationId:`TEST-${i}`,courseId:course.id,universityId:university.id,firstName:'TEST',lastName:`Applicant ${i}`,fatherName:'TEST',motherName:'TEST',dob:'2000-01-01',gender:'Other',mobile:'9999999999',address:'TEST ONLY',city:'TEST',state:'TEST',pinCode:'000000',declaration:true,status:'pending'}).returning();
+  const [application]=await database.insert(schema.applications).values({applicationId:`TEST-${i}`,courseId:course.id,universityId:university.id,firstName:'TEST',lastName:`Applicant ${i}`,fatherName:'TEST',motherName:'TEST',dob:'2000-01-01',gender:'Other',mobile,address:'TEST ONLY',city:'TEST',state:'TEST',pinCode:'000000',declaration:true,status:'pending'}).returning();
   await admin.configure(1,{courseId:course.id,universityId:university.id,originalFee:'60000.00',semesters:4,effectiveFrom:'2020-01-01',reason:'Isolated test fixture only',schedule:[{amount:'10000'},{amount:'20000'},{amount:'15000'},{amount:'15000'}]});
-  return {who:{applicationId:application.id},application,course};
+  return {who:{applicationId:application.id},application,course,mobile};
 }
 function providerPayment(order,status='captured') {
   const id=`pay_Test${remotePayments.size+1}`;
@@ -89,14 +90,45 @@ test('integer paise, half-up discount rounding and schedule validation without p
   assert.equal(rules.obligationState(100,100),'Paid');
   assert.equal(rules.obligationState(100,99,'2099-01-01'),'Unpaid');
 });
+test('checkout is blocked before Razorpay order creation when mobile is already linked to another student',async()=>{
+  const f=await applicant();
+  await database.insert(schema.students).values({studentId:'LEGACY-STUDENT',mobile:f.mobile,dob:'2000-01-01',firstName:'LEGACY'});
+  await service.selectPlan(f.who,'semester');
+  const portal=await service.portal(f.who);
+  const before=createCalls;
+  await assert.rejects(()=>service.createOrder(f.who,portal.plan.schedule[0].id),/already linked to a student record/i);
+  assert.equal(createCalls,before);
+  assert.equal((await database.select().from(schema.feeOrders).where(eq(schema.feeOrders.obligationId,portal.plan.schedule[0].id))).length,0);
+});
+test('first captured semester installment automatically creates a student with mobile Student ID',async()=>{
+  const f=await applicant();
+  const {order}=await firstOrder(f,'semester');
+  assert.equal((await database.select().from(schema.students).where(eq(schema.students.applicationId,f.application.applicationId))).length,0);
+  providerPayment(order);
+  await service.reconcileOrder(order.id);
+  const enrolled=await database.select().from(schema.students).where(eq(schema.students.applicationId,f.application.applicationId));
+  assert.equal(enrolled.length,1);
+  assert.equal(enrolled[0].studentId,f.mobile);
+  assert.equal(enrolled[0].mobile,f.mobile);
+  assert.equal(enrolled[0].studentStatus,'ACTIVE');
+  const portal=await service.portal(f.who);
+  assert.equal(portal.person.studentRef,f.mobile);
+  assert.equal(portal.plan.kind,'semester');
+  assert.equal(portal.plan.schedule[0].status,'Paid');
+  assert.equal(portal.plan.schedule[1].status,'Unpaid');
+});
 test('full payment credits only provider capture; unauthorized applicants cannot view, pay or verify',async()=>{
   const f=await applicant();const {order,obligation}=await firstOrder(f);assert.equal(order.amount,5400000);
   const stranger=await applicant();await assert.rejects(()=>service.createOrder(stranger.who,obligation.id),/access denied/i);await assert.rejects(()=>service.orderDetails(stranger.who,order.id),/access denied/i);
   const payment=providerPayment(order,'authorized');const signature=createHmac('sha256',process.env.RAZORPAY_KEY_SECRET).update(`${order.orderId}|${payment.id}`).digest('hex');
   assert.equal((await service.verifyCheckout(f.who,{id:order.id,razorpay_payment_id:payment.id,razorpay_signature:signature})).pending,true);
   assert.equal((await service.portal(f.who)).plan.collected,0);assert.equal((await database.select().from(schema.feeReceipts)).length,0);
+  assert.equal((await database.select().from(schema.students).where(eq(schema.students.applicationId,f.application.applicationId))).length,0);
   payment.status='captured';remoteOrders.get(order.orderId).status='paid';await service.verifyCheckout(f.who,{id:order.id,razorpay_payment_id:payment.id,razorpay_signature:signature});
   const result=await service.portal(f.who);assert.equal(result.plan.status,'PAID IN FULL');assert.equal(result.plan.collected,5400000);assert.ok(result.plan.history[0].receiptId);
+  const [enrolled]=await database.select().from(schema.students).where(eq(schema.students.applicationId,f.application.applicationId));
+  assert.ok(enrolled);assert.equal(enrolled.studentId,f.mobile);assert.equal(enrolled.mobile,f.mobile);assert.equal(enrolled.studentStatus,'ACTIVE');
+  assert.equal(result.person.studentRef,f.mobile);
   await service.reconcileOrder(order.id);assert.equal((await database.select().from(schema.feeReceipts)).length,1);await assert.rejects(()=>service.createOrder(f.who,obligation.id),/already paid/i);
 });
 test('concurrent checkout requests reserve one provider order and never charge twice',async()=>{
@@ -176,10 +208,10 @@ test('only processed refunds reduce credit and stale events cannot reverse a ref
   refunds.get(p.id)[0].status='processed';await service.reconcileOrder(order.id);assert.equal((await service.portal(f.who)).plan.collected,5390000);
   refunds.get(p.id)[0].status='pending';await service.reconcileOrder(order.id);assert.equal((await service.portal(f.who)).plan.collected,5390000);
 });
-test('enrollment links preserve applicant history; unrelated student and forged admin token denied',async()=>{
+test('captured fee payment automatically links one student and preserves applicant fee history',async()=>{
   const f=await applicant();const {order}=await firstOrder(f);providerPayment(order);await service.reconcileOrder(order.id);
-  const [student]=await database.insert(schema.students).values({studentId:'TEST-ENROLLED',mobile:f.application.mobile,dob:f.application.dob,firstName:'TEST',amountPaid:'0'}).returning();
-  await admin.linkEnrollment(1,student.id,f.application.applicationId,'Verified enrollment test evidence');
+  const [student]=await database.select().from(schema.students).where(eq(schema.students.applicationId,f.application.applicationId));
+  assert.ok(student);assert.equal(student.studentId,f.mobile);assert.equal(student.mobile,f.mobile);
   assert.equal((await service.portal({studentId:student.id})).plan.collected,5400000);
   const [other]=await database.insert(schema.students).values({studentId:'TEST-OTHER',firstName:'TEST',mobile:'8888888888',dob:'2000-01-01'}).returning();
   await assert.rejects(()=>service.orderDetails({studentId:other.id},order.id),/access denied/i);

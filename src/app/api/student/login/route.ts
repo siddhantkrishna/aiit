@@ -10,7 +10,16 @@ export async function POST(req:NextRequest){
   const origin=req.headers.get("origin");
   if(origin&&origin!==req.nextUrl.origin)return NextResponse.json({error:"Request rejected."},{status:403,headers});
   const body=await req.json();
-  const mobile=normalizeIndianMobile(body?.mobile),dob=body?.dob;
+  const suppliedStudentId = body?.studentId;
+  const suppliedMobile = body?.mobile;
+  const mobile = normalizeIndianMobile(suppliedStudentId ?? suppliedMobile);
+  const duplicateMobile = suppliedStudentId && suppliedMobile
+    ? normalizeIndianMobile(suppliedMobile)
+    : mobile;
+  const dob = body?.dob;
+  if (suppliedStudentId && suppliedMobile && duplicateMobile !== mobile) {
+    return NextResponse.json({error:"Student ID must match the registered mobile number."},{status:400,headers});
+  }
   if(!mobile||!validDateOfBirth(dob))return NextResponse.json({error:"Enter a valid registered mobile number and date of birth."},{status:400,headers});
   const scope=mobileLoginScope(mobile);
   if(await mobileLoginBlocked(scope))

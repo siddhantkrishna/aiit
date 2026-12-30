@@ -6,6 +6,7 @@ import { FeeError, fullFee, indiaDate, mayAccess, netPaid, obligationState, sign
 import { FeeIdentity } from "./auth";
 import { gateway } from "./provider";
 import { feeForUniversity } from "./scope";
+import { normalizeIndianMobile } from "@/lib/student-login";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Store = typeof db | Tx;
@@ -126,6 +127,26 @@ export async function createOrder(who: FeeIdentity, obligationId: number) {
   const reserved = await db.transaction(async tx => {
     const row = await ownedPlan(tx, who, obligationId);
     await tx.select().from(feePlans).where(eq(feePlans.id, row.plan.id)).for("update");
+
+    // Resolve mobile-ID conflicts before reserving an order or contacting Razorpay.
+    if (row.person.applicationId && !row.person.studentId) {
+      const mobile = normalizeIndianMobile(row.person.mobile);
+      if (!mobile) throw new FeeError("The applicant must have a valid 10-digit mobile number before checkout.", 409);
+      const [existingStudent] = await tx
+        .select({ id: students.id })
+        .from(students)
+        .where(or(
+          eq(students.studentId, mobile),
+          eq(students.mobile, mobile),
+          eq(students.mobile, "91" + mobile),
+          eq(students.mobile, "+91" + mobile),
+        ))
+        .limit(1);
+      if (existingStudent) {
+        throw new FeeError("This mobile number is already linked to a student record. Contact admissions to review the account before making a payment.", 409);
+      }
+    }
+
     const summary = await planSummary(tx, row.plan);
     const item = summary.schedule.find(x => x.id === obligationId)!;
     if (row.person.needsReview && !row.plan.legacyReviewed) throw new FeeError("Accounts must review and migrate historical payments before checkout.", 409);
@@ -163,6 +184,107 @@ export async function createOrder(who: FeeIdentity, obligationId: number) {
   return { id: order.id, orderId: order.razorpayOrderId, keyId: order.keyId, amount: order.amount, currency: "INR" };
 }
 
+async function ensureEnrolledStudent(tx: Tx, plan: typeof feePlans.$inferSelect) {
+  if (!plan.applicationId) {
+    if (!plan.studentId) throw new FeeError("The fee plan has no enrollment record.", 409);
+    const [existing] = await tx.select().from(students).where(eq(students.id, plan.studentId)).limit(1);
+    if (!existing) throw new FeeError("The linked student record could not be found.", 409);
+    return existing;
+  }
+
+  const [application] = await tx
+    .select()
+    .from(applications)
+    .where(eq(applications.id, plan.applicationId))
+    .limit(1)
+    .for("update");
+  if (!application) throw new FeeError("The admission application could not be found for enrollment.", 409);
+
+  const [linked] = await tx
+    .select()
+    .from(students)
+    .where(eq(students.applicationId, application.applicationId))
+    .limit(1)
+    .for("update");
+
+  let student = linked;
+  if (!student) {
+    const mobile = normalizeIndianMobile(application.mobile);
+    if (!mobile) {
+      throw new FeeError("The applicant's mobile number must be verified before student registration.", 409);
+    }
+
+    const [usedMobile] = await tx
+      .select({ id: students.id })
+      .from(students)
+      .where(or(
+        eq(students.studentId, mobile),
+        eq(students.mobile, mobile),
+        eq(students.mobile, "91" + mobile),
+        eq(students.mobile, "+91" + mobile),
+      ))
+      .limit(1)
+      .for("update");
+
+    if (usedMobile) {
+      throw new FeeError("This mobile number is already linked to another student record. Admissions must review the enrollment before it can be completed.", 409);
+    }
+
+    const [course] = await tx
+      .select({ name: courses.name })
+      .from(courses)
+      .where(eq(courses.id, application.courseId))
+      .limit(1);
+
+    [student] = await tx
+      .insert(students)
+      .values({
+        studentId: mobile,
+        applicationId: application.applicationId,
+        firstName: application.firstName,
+        lastName: application.lastName,
+        fatherName: application.fatherName,
+        motherName: application.motherName,
+        dob: application.dob,
+        gender: application.gender,
+        mobile,
+        email: application.email,
+        address: application.address,
+        city: application.city,
+        state: application.state,
+        pinCode: application.pinCode,
+        courseId: application.courseId,
+        universityId: application.universityId,
+        programName: course?.name || "AIIT Student",
+        studyMode: application.studyMode,
+        admissionDate: indiaDate(),
+        studentStatus: "ACTIVE",
+        applicationStatus: "ADMITTED",
+        paymentStatus: "PENDING",
+        documentStatus: "PENDING",
+        admissionSource: "ONLINE_ADMISSION",
+        updatedAt: new Date(),
+      })
+      .returning();
+  }
+
+  await tx
+    .update(feePlans)
+    .set({ studentId: student.id })
+    .where(eq(feePlans.id, plan.id));
+
+  await tx
+    .update(applications)
+    .set({
+      status: "approved",
+      applicationStatus: "ADMITTED",
+      updatedAt: new Date(),
+    })
+    .where(eq(applications.id, application.id));
+
+  return student;
+}
+
 export async function reconcileOrder(internalId: string) {
   const api = gateway();
   return db.transaction(async tx => {
@@ -182,7 +304,7 @@ export async function reconcileOrder(internalId: string) {
     const paymentList = await api.orders.fetchPayments(remoteId);
     // Serialize all ledger credits and adjustments on the plan.
     const [obligation] = await tx.select().from(feeObligations).where(eq(feeObligations.id, order.obligationId));
-    const [plan] = await tx.select().from(feePlans).where(eq(feePlans.id, obligation.planId)).for("update");
+    let [plan] = await tx.select().from(feePlans).where(eq(feePlans.id, obligation.planId)).for("update");
     for (const payment of paymentList.items) {
       if (payment.order_id !== remoteId || payment.currency !== "INR" || Number(payment.amount) !== order.amount) throw new FeeError("Provider payment does not match the fee obligation.", 409);
       const [prior] = await tx.select().from(feeTransactions).where(eq(feeTransactions.razorpayPaymentId, payment.id));
@@ -213,11 +335,37 @@ export async function reconcileOrder(internalId: string) {
         method: payment.method || null, failureCode: payment.error_code || null, refundStatus, capturedAt, updatedAt: new Date() };
       const [transaction] = await tx.insert(feeTransactions).values(values).onConflictDoUpdate({ target: feeTransactions.razorpayPaymentId, set: values }).returning();
       if (capturedAt) {
-        const person = await owner(tx, { adminId: 1 }, { applicationId: plan.applicationId || undefined, studentId: plan.studentId || undefined });
+        if (plan.applicationId && !plan.studentId) {
+          const enrolled = await ensureEnrolledStudent(tx, plan);
+          plan = { ...plan, studentId: enrolled.id };
+        } else if (plan.studentId) {
+          await ensureEnrolledStudent(tx, plan);
+        }
+
+        const person = await owner(tx, { adminId: 1 }, {
+          applicationId: plan.applicationId || undefined,
+          studentId: plan.studentId || undefined,
+        });
         const summary = await planSummary(tx, plan);
-        await tx.insert(feeReceipts).values({ id: `AIIT-${capturedAt.getFullYear()}-${String(transaction.id).padStart(8, "0")}`, transactionId: transaction.id,
-          snapshot: { name: person.name, studentId: person.studentRef, applicationId: person.applicationRef, course: person.course, date: capturedAt.toISOString(), original: plan.originalAmount, discount: plan.discount,
-            amount: order.amount, plan: plan.kind, semester: obligation.semester, method: payment.method || "", paymentId: payment.id, remaining: summary.outstanding } }).onConflictDoNothing();
+        await tx.insert(feeReceipts).values({
+          id: `AIIT-${capturedAt.getFullYear()}-${String(transaction.id).padStart(8, "0")}`,
+          transactionId: transaction.id,
+          snapshot: {
+            name: person.name,
+            studentId: person.studentRef,
+            applicationId: person.applicationRef,
+            course: person.course,
+            date: capturedAt.toISOString(),
+            original: plan.originalAmount,
+            discount: plan.discount,
+            amount: order.amount,
+            plan: plan.kind,
+            semester: obligation.semester,
+            method: payment.method || "",
+            paymentId: payment.id,
+            remaining: summary.outstanding,
+          },
+        }).onConflictDoNothing();
       }
     }
     await tx.update(feeOrders).set({ razorpayOrderId: remoteId, status: remote.status, reconciledAt: new Date() }).where(eq(feeOrders.id, order.id));
@@ -234,7 +382,13 @@ export async function verifyCheckout(who: FeeIdentity, input: { id?: unknown; ra
   if (payment.order_id !== order.razorpayOrderId) throw new FeeError("Payment belongs to a different order.", 403);
   await reconcileOrder(order.id);
   const [record] = await db.select({ capturedAt: feeTransactions.capturedAt }).from(feeTransactions).where(eq(feeTransactions.razorpayPaymentId, payment.id));
-  return { success: !!record?.capturedAt, pending: !record?.capturedAt };
+  const person = await db.transaction(tx => owner(tx, who));
+  return {
+    success: !!record?.capturedAt,
+    pending: !record?.capturedAt,
+    studentRecordId: record?.capturedAt ? person.studentId : null,
+    studentId: record?.capturedAt ? person.studentRef : null,
+  };
 }
 export async function orderDetails(who: FeeIdentity, orderId: string) {
   const [order] = await db.select().from(feeOrders).where(eq(feeOrders.id, orderId));

@@ -13,6 +13,10 @@ export function mobileLoginScope(mobile:string):string {
   if(!JWT_SECRET)throw new Error("JWT_SECRET is not configured");
   return createHmac("sha256",JWT_SECRET).update("aiit:student-login:"+mobile).digest("hex");
 }
+export function studentOtpSendScope(mobile: string): string {
+  if (!JWT_SECRET) throw new Error("JWT_SECRET is not configured");
+  return createHmac("sha256", JWT_SECRET).update("aiit:student-otp-send:" + mobile).digest("hex");
+}
 export async function mobileLoginBlocked(scopeHash:string):Promise<boolean>{
   const [row]=await db.select({lockedUntil:studentLoginAttempts.lockedUntil}).from(studentLoginAttempts)
     .where(eq(studentLoginAttempts.scopeHash,scopeHash)).limit(1);

@@ -3,9 +3,9 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { courseDisplayName, matchingCourses, resolveTypedCourse, universityCourses } from "@/lib/course-search";
 import Image from "next/image";
-import Link from "next/link";
 
 interface Course {
   id: number;
@@ -69,6 +69,7 @@ const DOCUMENT_INPUTS = [
 const MAX_DOCUMENT_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export default function AdmissionPage() {
+  const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
   const [universities, setUniversities] = useState<University[]>([]);
   const [selectedUniversity, setSelectedUniversity] = useState("");
@@ -76,12 +77,7 @@ export default function AdmissionPage() {
   const [courseSearch, setCourseSearch] = useState("");
   const [selectedFee, setSelectedFee] = useState<{ originalAmount: number; semesters: number } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [applicationId, setApplicationId] = useState("");
   const [error, setError] = useState("");
-
-  const [recoveryCode, setRecoveryCode] = useState("");
-  const [warning, setWarning] = useState("");
   const availableCourses = universityCourses(courses, Number(selectedUniversity));
   const filteredCourses = matchingCourses(availableCourses, courseSearch);
 
@@ -218,12 +214,10 @@ export default function AdmissionPage() {
         }
       }
 
-      setApplicationId(data.applicationId);
-      setRecoveryCode(data.recoveryCode);
-      setWarning([data.warning, ...uploadWarnings].filter(Boolean).join(" "));
-      setSubmitted(true);
+      const documentWarnings = [data.warning, ...uploadWarnings].filter(Boolean);
+      sessionStorage.setItem("aiit-admission-recovery-code", data.recoveryCode);
       sessionStorage.removeItem("aiit-admission-key");
-      window.scrollTo(0, 0);
+      router.replace(`/online-fee-payment?flow=admission${documentWarnings.length ? "&documents=pending" : ""}`);
     } catch {
       setError("Unable to reach the admissions server. Check your internet connection and retry. Your application is not confirmed until an Application ID is displayed.");
     } finally {
@@ -231,15 +225,7 @@ export default function AdmissionPage() {
     }
   }
 
-  if (submitted) return <><Navbar /><main className="min-h-screen bg-slate-50 px-4 py-16"><div className="mx-auto max-w-2xl space-y-6 rounded-2xl border bg-white p-8">
-    <h1 className="text-3xl font-bold text-slate-900">Application saved</h1>
-    <p>Application ID: <strong>{applicationId}</strong></p>
-    <p className="rounded-lg bg-amber-50 p-4 text-amber-900">Payment pending. Your application remains saved if checkout fails or closes.</p>
-    <div><p className="mb-2 font-semibold">Save your private payment recovery code</p><code className="block break-all rounded-lg bg-slate-100 p-3 text-sm">{recoveryCode}</code><p className="mt-2 text-sm text-slate-600">Use this code with your Application ID to resume payment later. Keep it private.</p></div>
-    {warning && <p role="alert" className="text-amber-800">{warning}</p>}
-    <Link href="/online-fee-payment" className="inline-block rounded-lg bg-blue-700 px-6 py-3 font-semibold text-white">Choose payment plan →</Link>
-    <p className="text-sm text-slate-600">You can also return to My Fees &amp; Payments from the website menu.</p>
-  </div></main><Footer /></>;
+
 
   return (
     <>
