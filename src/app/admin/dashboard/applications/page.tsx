@@ -23,7 +23,7 @@ const STATUS_LABELS: Record<string, string> = {
   "DOCUMENTS PENDING": "Documents Pending",
   VERIFIED: "Verified",
   SUBMITTED: "Submitted",
-  APPROVED: "Approved",
+  APPROVED: "Approved · Payment pending",
   REJECTED: "Rejected",
   CANCELLED: "Cancelled",
   COMPLETED: "Completed",
@@ -160,7 +160,7 @@ export default function ApplicationsPage() {
             </option>
             <option value="VERIFIED">Verified</option>
             <option value="SUBMITTED">Submitted</option>
-            <option value="APPROVED">Approved</option>
+            <option value="APPROVED">Approved · Payment pending</option>
             <option value="REJECTED">Rejected</option>
             <option value="CANCELLED">Cancelled</option>
             <option value="COMPLETED">Completed</option>

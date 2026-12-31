@@ -5,7 +5,6 @@ import Footer from "@/components/Footer";
 import { useState, useEffect } from "react";
 import { courseDisplayName, matchingCourses, resolveTypedCourse, universityCourses } from "@/lib/course-search";
 import Image from "next/image";
-import FeePanel from "@/components/FeePanel";
 
 interface Course {
   id: number;
@@ -76,7 +75,6 @@ export default function AdmissionPage() {
   const [courseSearch, setCourseSearch] = useState("");
   const [selectedFee, setSelectedFee] = useState<{ originalAmount: number; semesters: number } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [checkoutStarted, setCheckoutStarted] = useState(false);
   const [error, setError] = useState("");
   const availableCourses = universityCourses(courses, Number(selectedUniversity));
   const filteredCourses = matchingCourses(availableCourses, courseSearch);
@@ -215,14 +213,11 @@ export default function AdmissionPage() {
       }
 
       const documentWarnings = [data.warning, ...uploadWarnings].filter(Boolean);
-      if (documentWarnings.length) {
-        sessionStorage.setItem("aiit-admission-documents-pending", "1");
-      } else {
-        sessionStorage.removeItem("aiit-admission-documents-pending");
-      }
       sessionStorage.setItem("aiit-admission-recovery-code", data.recoveryCode);
+      if (documentWarnings.length) sessionStorage.setItem("aiit-admission-documents-pending", "1");
+      else sessionStorage.removeItem("aiit-admission-documents-pending");
       sessionStorage.removeItem("aiit-admission-key");
-      setCheckoutStarted(true);
+      window.location.assign("/applicant");
     } catch {
       setError("Unable to reach the admissions server. Check your internet connection and retry. Your application is not confirmed until an Application ID is displayed.");
     } finally {
@@ -231,10 +226,6 @@ export default function AdmissionPage() {
   }
 
 
-
-  if (checkoutStarted) {
-    return <FeePanel autoSelectSemester autoCheckout checkoutOnly />;
-  }
 
   return (
     <>
@@ -279,6 +270,7 @@ export default function AdmissionPage() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
+              <label aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">Leave this field empty<input name="website" tabIndex={-1} autoComplete="off" /></label>
               <div className="grid md:grid-cols-4 gap-3">
                 {[
                   ["01", "Course", "Choose your program"],
@@ -361,7 +353,7 @@ export default function AdmissionPage() {
                   </div>
                   {selectedCourse && <p aria-live="polite" className="col-span-full text-sm text-slate-600">
                     {selectedFee
-                      ? `Approved fee for this university and course: ₹${(selectedFee.originalAmount / 100).toLocaleString("en-IN")} · ${selectedFee.semesters} installment(s). Full upfront payment is eligible for a 10% discount.`
+                      ? `Approved fee for this university and course: ₹${(selectedFee.originalAmount / 100).toLocaleString("en-IN")} · ${selectedFee.semesters} installment(s). Annual collection amounts are confirmed by AIIT Accounts after admission verification.`
                       : "The fee for this university and course has not yet been configured. Accounts must approve its amount before checkout."}
                   </p>}
 

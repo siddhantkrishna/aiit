@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { applications, documents } from "@/db/schema";
+import { applications, documents, applicationStatusHistory } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { signedDocumentUrl } from "@/lib/document-access";
 import { requireAdmin } from "@/lib/admin-auth";
@@ -68,84 +68,30 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    if (!requireAdmin(req)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+    const admin = requireAdmin(req);
+    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const { id } = await params;
     const body = await req.json();
-
-    const newStatus = String(
-      body.applicationStatus || body.status || "",
-    ).trim();
-
-    if (!VALID_STATUSES.includes(newStatus as (typeof VALID_STATUSES)[number])) {
-      return NextResponse.json(
-        { error: "Invalid application status" },
-        { status: 400 },
-      );
-    }
-
-    const byNumericId = Number(id);
-
-    const updated = Number.isNaN(byNumericId)
-      ? await db
-          .update(applications)
-          .set({
-            status:
-              newStatus === "APPROVED"
-                ? "approved"
-                : newStatus === "REJECTED"
-                  ? "rejected"
-                  : newStatus === "CANCELLED"
-                    ? "rejected"
-                    : "pending",
-            updatedAt: new Date(),
-          })
-          .where(eq(applications.applicationId, id))
-          .returning()
-      : await db
-          .update(applications)
-          .set({
-            status:
-              newStatus === "APPROVED"
-                ? "approved"
-                : newStatus === "REJECTED"
-                  ? "rejected"
-                  : newStatus === "CANCELLED"
-                    ? "rejected"
-                    : "pending",
-            updatedAt: new Date(),
-          })
-          .where(eq(applications.id, byNumericId))
-          .returning();
-
-    if (updated.length === 0) {
-      return NextResponse.json(
-        { error: "Application not found" },
-        { status: 404 },
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      application: updated[0],
+    const newStatus = String(body.applicationStatus || body.status || "").trim().toUpperCase();
+    if (!VALID_STATUSES.includes(newStatus as (typeof VALID_STATUSES)[number])) return NextResponse.json({ error: "Invalid application status" }, { status: 400 });
+    const numericId = Number(id);
+    const updated = await db.transaction(async tx => {
+      const [current] = Number.isNaN(numericId) ? await tx.select().from(applications).where(eq(applications.applicationId, id)).for("update") : await tx.select().from(applications).where(eq(applications.id, numericId)).for("update");
+      if (!current) return null;
+      const legacyStatus = newStatus === "APPROVED" || newStatus === "ADMITTED" ? "approved" : newStatus === "REJECTED" || newStatus === "CANCELLED" ? "rejected" : "pending";
+      const [row] = await tx.update(applications).set({ status: legacyStatus, applicationStatus: newStatus, verificationStatus: newStatus === "APPROVED" ? "VERIFIED" : current.verificationStatus, nextAction: newStatus === "APPROVED" ? "Pay the full fee for the current academic year." : current.nextAction, updatedAt: new Date() }).where(eq(applications.id, current.id)).returning();
+      await tx.insert(applicationStatusHistory).values({ applicationId: current.id, oldStatus: current.applicationStatus || current.status || "RECEIVED", newStatus, changedBy: Number(admin.id), notes: String(body.notes || "Admissions status updated").trim().slice(0, 1000) });
+      return row;
     });
+    if (!updated) return NextResponse.json({ error: "Application not found" }, { status: 404 });
+    return NextResponse.json({ success: true, application: updated });
   } catch (error) {
-    console.error("Error updating application:", error);
-
-    return NextResponse.json(
-      { error: "Failed to update application" },
-      { status: 500 },
-    );
+    console.error("Error updating application status:", error instanceof Error ? error.name : "Unknown");
+    return NextResponse.json({ error: "Failed to update application status" }, { status: 500 });
   }
 }
-
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },

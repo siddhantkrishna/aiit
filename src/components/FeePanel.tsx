@@ -30,6 +30,7 @@ export default function FeePanel({
   applicationId,
   admin = false,
   autoSelectSemester = false,
+  autoSelectAnnual = false,
   autoCheckout = false,
   checkoutOnly = false,
   documentsPending = false,
@@ -38,6 +39,7 @@ export default function FeePanel({
   applicationId?: number;
   admin?: boolean;
   autoSelectSemester?: boolean;
+  autoSelectAnnual?: boolean;
   autoCheckout?: boolean;
   checkoutOnly?: boolean;
   documentsPending?: boolean;
@@ -93,6 +95,13 @@ export default function FeePanel({
       })
       .finally(() => setBusy(false));
   }, [autoSelectSemester, admin, needsLogin, data, load]);
+  const annualPlanRequested = useRef(false);
+  useEffect(() => {
+    if (!autoSelectAnnual || admin || needsLogin || !data?.configuration || data.configuration.billingCycle !== "annual" || !["APPROVED", "PAYMENT PENDING", "ADMITTED", "approved"].includes(data.person.applicationStatus) || data.plan || annualPlanRequested.current) return;
+    annualPlanRequested.current = true;
+    setBusy(true); setError("");
+    void feeRequest("/api/fees/plan", { plan: "annual" }).then(() => load()).catch(e => { annualPlanRequested.current = false; setError(e instanceof Error ? e.message : "Unable to prepare the annual fee plan."); }).finally(() => setBusy(false));
+  }, [autoSelectAnnual, admin, needsLogin, data, load]);
   async function run(action: () => Promise<unknown>) {
     if (busy) return; setBusy(true); setError(""); setMessage("");
     try { await action(); await load(); } catch (e) { setError(e instanceof Error ? e.message : "Request failed."); }
@@ -248,28 +257,31 @@ export default function FeePanel({
       {admin && data.person.applicationId && <form className="space-y-3 rounded-xl border bg-white p-5" onSubmit={e => { e.preventDefault(); void run(async () => { const result = await feeRequest("/api/admin/payments/actions", { action: "reset_applicant_access", applicationId: data.person.applicationId, reason: recoveryReason }); setRecovery(result.recoveryCode); }); }}>
         <h3 className="font-bold">Issue / reset applicant payment recovery code</h3><label className="block text-sm">Identity verification and audit reason<input className={inputClass} required minLength={10} value={recoveryReason} onChange={e => setRecoveryReason(e.target.value)} /></label><button className={buttonClass} disabled={busy}>Issue private code</button>{recovery && <div><p className="text-sm">Share securely with the verified applicant. Existing sessions expire within 8 hours.</p><code className="block break-all bg-slate-100 p-3">{recovery}</code></div>}
       </form>}
-      {autoSelectSemester && data.person.applicationRef && (
+      {(autoSelectSemester || autoSelectAnnual) && data.person.applicationRef && (
         <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
           <p className="font-semibold">Your application is saved.</p>
           <p className="mt-1">Application ID: {data.person.applicationRef}</p>
-          <p className="mt-1">After your first successful semester payment, your student account will be activated. Your Student ID will be your registered mobile number: <strong>{data.person.mobile}</strong>.</p>
+          <p className="mt-1">After your first successful annual fee payment, your student account will be activated. Your Student ID will be your registered mobile number: <strong>{data.person.mobile}</strong>.</p>
         </div>
       )}
+      {autoSelectAnnual && data.person.applicationRef && !["APPROVED", "PAYMENT PENDING", "ADMITTED", "approved"].includes(data.person.applicationStatus) && <div className="rounded-xl border border-blue-100 bg-blue-50 p-5 text-blue-950"><h3 className="font-semibold">Application under review</h3><p className="mt-2 text-sm leading-6">Your application has been received. AIIT admissions will verify your details and update the status here. Annual fee payment becomes available after approval. No payment is due now.</p></div>}
+      {autoSelectAnnual && data.configuration && data.configuration.billingCycle !== "annual" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950"><h3 className="font-semibold">Annual fee schedule required</h3><p className="mt-2 text-sm leading-6">Accounts must publish the approved annual fee schedule for this course before payment can be enabled.</p></div>}
+      {autoSelectAnnual && data.configuration?.billingCycle === "annual" && !data.plan && ["APPROVED", "PAYMENT PENDING", "ADMITTED", "approved"].includes(data.person.applicationStatus) && <div role="status" className="rounded-xl border bg-white p-5 text-sm text-slate-600">Preparing your annual fee schedule…</div>}
       {documentsPending && (
         <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           Your application was saved, but one or more documents could not be uploaded. You can share them with admissions later using your Application ID.
         </p>
       )}
       {!data.configuration && !data.plan && <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
-        <h3 className="font-semibold">Semester fee schedule is not ready yet</h3>
-        <p className="mt-2 text-sm leading-6">Accounts has not configured an approved fee and semester-wise installment amounts for this university and course. No payment will be collected until the official schedule is configured. Please contact AIIT admissions; your application is already saved.</p>
+        <h3 className="font-semibold">Approved annual fee is not configured yet</h3>
+        <p className="mt-2 text-sm leading-6">Accounts has not configured an approved annual fee schedule for this university and course. No payment will be collected until the official annual fee is configured. Please contact AIIT admissions; your application is saved.</p>
       </div>}
       {autoSelectSemester && data.configuration && !data.plan && (
         <div role="status" className="rounded-xl border bg-white p-5 text-sm text-slate-600">
           Preparing your semester-wise payment schedule…
         </div>
       )}
-      {data.configuration && !autoSelectSemester && (!data.plan || (showPlanChoices && !data.plan.locked)) && (
+      {data.configuration && !autoSelectSemester && !autoSelectAnnual && (!data.plan || (showPlanChoices && !data.plan.locked)) && (
         <div className="space-y-3">
           <h3 className="text-xl font-bold text-slate-900">Choose how you want to pay</h3>
           <p className="text-sm text-slate-600">No payment deadlines. You can pay any semester whenever you want.</p>
@@ -300,8 +312,8 @@ export default function FeePanel({
           <section className="rounded-2xl border bg-white p-5 md:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-xl font-bold text-slate-900">{data.plan.kind === "full" ? "One-time payment" : "Your semester payments"}</h3>
-                <p className="mt-1 text-sm text-slate-600">{data.plan.kind === "semester" ? "Pay any unpaid semester at any time. You do not need to pay Semester 1 before Semester 2." : "One payment with your 10% discount."}</p>
+                <h3 className="text-xl font-bold text-slate-900">{data.plan.kind === "annual" ? "Your annual academic-year fees" : data.plan.kind === "full" ? "One-time payment" : "Your semester payments"}</h3>
+                <p className="mt-1 text-sm text-slate-600">{data.plan.kind === "annual" ? "Pay the complete fee for one academic year. Future years unlock on their configured due dates." : data.plan.kind === "semester" ? "Pay any unpaid semester at any time." : "One payment with your 10% discount."}</p>
               </div>
               {!data.plan.locked && <button className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-blue-700" type="button" disabled={busy} onClick={() => setShowPlanChoices(true)}>Change payment option</button>}
             </div>
@@ -321,15 +333,17 @@ export default function FeePanel({
               {data.plan.schedule.map(o => (
                 <div key={o.id} className="rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="font-bold text-slate-900">{o.semester === 0 ? "Full course" : `Semester ${o.semester}`}</p>
+                    <p className="font-bold text-slate-900">{o.academicYear ? `Academic Year ${o.academicYear}` : o.semester === 0 ? "Full course" : `Semester ${o.semester}`}</p>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${o.outstanding <= 0 ? "bg-green-50 text-green-800" : "bg-slate-100 text-slate-700"}`}>{o.outstanding <= 0 ? "Paid" : "Unpaid"}</span>
                   </div>
                   <p className="mt-3 text-2xl font-bold">{feeMoney(o.outstanding > 0 ? o.outstanding : o.amount)}</p>
+                  {o.academicYear && o.dueDate && <p className="mt-1 text-xs text-slate-500">Due {new Date(`${o.dueDate}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>}
                   {o.paid > 0 && <p className="mt-1 text-xs text-slate-600">{feeMoney(o.paid)} received · {feeMoney(o.outstanding)} remaining</p>}
                   {o.outstanding <= 0 ? <p className="mt-4 text-sm font-medium text-green-700">Payment complete</p>
                     : !admin && o.payable ? <button type="button" className={`${buttonClass} mt-4 w-full py-3`} disabled={busy || !data.checkoutConfigured || (data.person.needsReview && !data.plan!.legacyReviewed)} onClick={() => void pay(o.id)}>
                         {data.checkoutConfigured ? `Pay ${feeMoney(o.outstanding)}` : "Checkout unavailable"}
                       </button>
+                    : !admin && !o.payable && o.academicYear ? <p className="mt-4 text-sm text-slate-600">This academic year is not payable yet. Pay the current year first and wait until this year’s due date.</p>
                     : !admin && <p className="mt-4 text-sm text-amber-800">Payment confirmation or reconciliation is pending. Check payment status before retrying.</p>}
                 </div>
               ))}

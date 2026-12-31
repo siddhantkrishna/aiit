@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { applications, courses, documents, feeAccess, universities } from "@/db/schema";
-import { eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, sql } from "drizzle-orm";
 import { supabase } from "@/lib/supabase";
 import { generateApplicationId } from "@/lib/utils";
 import { sameOrigin, applicantCookie, feeResponse } from "@/lib/fees/auth";
@@ -121,6 +121,7 @@ export async function POST(req: NextRequest) {
     const form = multipart ? await req.formData() : null;
     const body = form ? Object.fromEntries(form.entries()) : await req.json();
     if (body.paymentScreenshot) return NextResponse.json({ error: "Screenshot payment submissions are retired. Resume secure checkout instead." }, { status: 410 });
+    if (String(body.website || "").trim()) throw new FeeError("Unable to process this application.");
     const text = (key: string) => String(body[key] ?? "").trim();
     const recoveryCode = text("submissionKey");
     if (!/^[a-f0-9]{64}$/.test(recoveryCode)) throw new FeeError("Refresh the form before submitting.");
@@ -146,7 +147,12 @@ export async function POST(req: NextRequest) {
     const application = await db.transaction(async tx => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${hash}))`);
       const [prior] = await tx.select({ application: applications }).from(feeAccess).innerJoin(applications, eq(applications.id, feeAccess.applicationId)).where(eq(feeAccess.recoveryHash, hash));
-      if (prior) return prior.application;
+      if (prior) return prior.application;      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`admission-mobile:${text("mobile")}`}))`);
+      const [activeApplication] = await tx.select({ id: applications.id }).from(applications).where(and(
+        eq(applications.mobile, text("mobile")),
+        sql`coalesce(${applications.applicationStatus}, ${applications.status}) NOT IN ('REJECTED','CANCELLED','ADMITTED','rejected')`,
+      )).limit(1);
+      if (activeApplication) throw new FeeError("An active application already exists for this mobile number. Resume it using its Application ID and recovery code, or contact admissions.", 409);
       const [saved] = await tx.insert(applications).values({
         applicationId: generateApplicationId(), courseId, universityId, studyMode: text("studyMode") || null,
         firstName: text("firstName"), lastName: text("lastName"), fatherName: text("fatherName"), motherName: text("motherName"),

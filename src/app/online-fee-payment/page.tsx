@@ -18,16 +18,16 @@ export default async function OnlineFeePaymentPage({
           <header>
             <p className="text-sm font-semibold text-blue-700">AIIT College / Student portal</p>
             <h1 className="mt-2 text-3xl font-bold text-slate-900">
-              {admissionFlow ? "Semester Fee Payment" : "My Fees & Payments"}
+              {admissionFlow ? "Annual Fee Payment" : "My Fees & Payments"}
             </h1>
             <p className="mt-3 text-slate-600">
               {admissionFlow
-                ? "Review your approved semester schedule and pay securely through Razorpay."
+                ? "Pay the complete approved fee for the current academic year. Later years unlock on configured due dates."
                 : "View your fee plan, pay securely through Razorpay, and download verified receipts."}
             </p>
           </header>
           <FeePanel
-            autoSelectSemester={admissionFlow}
+            autoSelectAnnual={admissionFlow}
             documentsPending={admissionFlow && params.documents === "pending"}
           />
         </div>
