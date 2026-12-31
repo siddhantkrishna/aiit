@@ -189,7 +189,7 @@ export default function FeePanel({
 
     autoCheckoutAttempted.current = true;
     void pay(obligation.id);
-  }, [autoCheckout, admin, loading, busy, needsLogin, data, autoSelectSemester]);
+  }, [autoCheckout, admin, loading, busy, needsLogin, data, autoSelectSemester, pay]);
 
   function retrySecureCheckout() {
     setError("");

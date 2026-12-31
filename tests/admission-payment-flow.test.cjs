@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
-test("admission redirects straight into the AIIT semester-fee page", () => {
+test("admission launches Razorpay checkout directly after saving the application", () => {
   const admission = fs.readFileSync("src/app/admission/page.tsx", "utf8");
   const feePanel = fs.readFileSync("src/components/FeePanel.tsx", "utf8");
 
