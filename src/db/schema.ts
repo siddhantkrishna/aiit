@@ -2134,13 +2134,14 @@ export const studentResults = pgTable("student_results", {
 });
 
 /* Verified fee ledger. Legacy payments and student balance columns remain historical. */
-export type FeeSchedule = Array<{ semester: number; amount: number; dueDate?: string | null }>;
+export type FeeSchedule = Array<{ semester: number; academicYear?: number; amount: number; dueDate?: string | null }>;
 export const feeConfigurations = pgTable("fee_configurations", {
   id: serial("id").primaryKey(),
   courseId: integer("course_id").notNull().references(() => courses.id),
   universityId: integer("university_id").notNull().references(() => universities.id),
   originalAmount: integer("original_amount").notNull(),
   semesters: integer("semesters").notNull(),
+  billingCycle: text("billing_cycle").$type<"semester" | "annual">().default("semester").notNull(),
   schedule: jsonb("schedule").$type<FeeSchedule>().notNull(),
   effectiveFrom: date("effective_from").notNull(),
   createdBy: integer("created_by").notNull(),
@@ -2161,19 +2162,20 @@ export const feePlans = pgTable("fee_plans", {
   courseId: integer("course_id").notNull().references(() => courses.id),
   configurationId: integer("configuration_id").notNull().references(() => feeConfigurations.id),
   legacyReviewed: boolean("legacy_reviewed").default(false).notNull(),
-  kind: text("kind").$type<"full" | "semester">().notNull(),
+  kind: text("kind").$type<"full" | "semester" | "annual">().notNull(),
   originalAmount: integer("original_amount").notNull(),
   discount: integer("discount").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, (t) => [check("fee_plan_owner", sql`${t.applicationId} IS NOT NULL OR ${t.studentId} IS NOT NULL`), check("fee_plan_kind", sql`${t.kind} IN ('full','semester')`), check("fee_plan_money", sql`${t.originalAmount} > 0 AND ${t.discount} BETWEEN 0 AND ${t.originalAmount}`)]);
+}, (t) => [check("fee_plan_owner", sql`${t.applicationId} IS NOT NULL OR ${t.studentId} IS NOT NULL`), check("fee_plan_kind", sql`${t.kind} IN ('full','semester','annual')`), check("fee_plan_money", sql`${t.originalAmount} > 0 AND ${t.discount} BETWEEN 0 AND ${t.originalAmount}`)]);
 
 export const feeObligations = pgTable("fee_obligations", {
   id: serial("id").primaryKey(),
   planId: integer("plan_id").notNull().references(() => feePlans.id),
   semester: integer("semester").notNull(),
+  academicYear: integer("academic_year"),
   amount: integer("amount").notNull(),
   dueDate: date("due_date"),
-}, (t) => [uniqueIndex("fee_obligation_semester_idx").on(t.planId, t.semester), check("fee_obligation_money", sql`${t.amount} > 0 AND ${t.amount} <= 1000000000 AND ${t.semester} BETWEEN 0 AND 24`)]);
+}, (t) => [uniqueIndex("fee_obligation_semester_idx").on(t.planId, t.semester).where(sql`${t.academicYear} IS NULL`), uniqueIndex("fee_obligation_academic_year_idx").on(t.planId, t.academicYear).where(sql`${t.academicYear} IS NOT NULL`), check("fee_obligation_money", sql`${t.amount} > 0 AND ${t.amount} <= 1000000000`), check("fee_obligation_period", sql`(${t.academicYear} IS NULL AND ${t.semester} BETWEEN 0 AND 24) OR (${t.academicYear} BETWEEN 1 AND 24 AND ${t.semester} = 0)`) ]);
 
 export const feeOrders = pgTable("fee_orders", {
   id: text("id").primaryKey(),
@@ -2232,6 +2234,23 @@ export const feeAudit = pgTable("fee_audit", {
   details: jsonb("details").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("fee_audit_plan_idx").on(t.planId)]);
+
+export const universityRemittances = pgTable("university_remittances", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  universityId: integer("university_id").notNull().references(() => universities.id),
+  courseId: integer("course_id").notNull().references(() => courses.id),
+  academicYear: integer("academic_year").notNull(),
+  amountPaise: integer("amount_paise").notNull(),
+  reference: text("reference").notNull().unique(),
+  remittedAt: date("remitted_at").notNull(),
+  recordedByAdminId: integer("recorded_by_admin_id").notNull().references(() => admin.id),
+  notes: text("notes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  index("university_remittance_scope_idx").on(t.universityId, t.courseId, t.academicYear),
+  check("university_remittance_period", sql`${t.academicYear} BETWEEN 1 AND 24`),
+  check("university_remittance_amount", sql`${t.amountPaise} > 0 AND ${t.amountPaise} <= 1000000000`),
+]);
 
 export const feeOfflineCredits = pgTable("fee_offline_credits", {
   id: serial("id").primaryKey(),

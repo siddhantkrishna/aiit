@@ -7,7 +7,7 @@ import { owner, findPlan, planSummary } from "./service";
 
 export async function configurationOptions() {
   const [courseRows, universityRows, configurations] = await Promise.all([
-    db.select({ id: courses.id, name: courses.name, fee: courses.aiitFee, semesters: courses.semesters, universityId: courses.universityId, enabled: courses.enabled }).from(courses),
+    db.select({ id: courses.id, name: courses.name, fee: courses.aiitFee, semesters: courses.semesters, durationYears: courses.durationYears, universityId: courses.universityId, enabled: courses.enabled }).from(courses),
     db.select({ id: universities.id, name: universities.name, enabled: universities.enabled }).from(universities),
     db.select().from(feeConfigurations).orderBy(desc(feeConfigurations.id)),
   ]);
@@ -22,15 +22,25 @@ export async function configure(adminId: number, body: Record<string, unknown>) 
   const [university] = await db.select({ id: universities.id, enabled: universities.enabled }).from(universities).where(eq(universities.id, universityId));
   if (!university?.enabled) throw new FeeError("Select an active university.");
   if (course.universityId && course.universityId !== universityId) throw new FeeError("This course belongs to a different university. Choose its associated university.");
+  const billingCycle = body.billingCycle === "semester" ? "semester" : "annual";
   const originalAmount = paise(body.originalFee);
-  const semesters = Number(body.semesters);
-  if (!Array.isArray(body.schedule)) throw new FeeError("Configure the semester schedule.");
-  const schedule = body.schedule.map((o, i) => ({ semester: i + 1, amount: paise(o.amount) }));
-  validateSchedule(originalAmount, semesters, schedule);
+  const periodCount = Number(billingCycle === "annual" ? body.academicYears : body.semesters);
+  if (!Array.isArray(body.schedule)) throw new FeeError("Configure the academic-year fee schedule.");
+  const schedule = body.schedule.map((o, i) => ({ semester: i + 1, ...(billingCycle === "annual" ? { academicYear: i + 1, dueDate: String(o.dueDate || "") } : {}), amount: paise(o.amount) }));
+  validateSchedule(originalAmount, periodCount, schedule.map(o => ({ semester: o.semester, amount: o.amount })));
+  if (billingCycle === "annual") {
+    let previousDueDate = "";
+    for (let index = 0; index < schedule.length; index++) {
+      const dueDate = schedule[index].dueDate || "";
+      if (!validDate(dueDate)) throw new FeeError(`Provide a valid due date for Academic Year ${index + 1}.`);
+      if (previousDueDate && dueDate < previousDueDate) throw new FeeError("Academic-year due dates must be chronological.");
+      previousDueDate = dueDate;
+    }
+  }
   const reason = String(body.reason || "").trim();
   if (reason.length < 10) throw new FeeError("Provide an approval reason of at least 10 characters.");
   // Immutable versions: existing plans retain their contracted fee and payment amounts.
-  const [configuration] = await db.insert(feeConfigurations).values({ courseId, universityId, originalAmount, semesters, schedule, effectiveFrom: indiaDate(), reason, createdBy: adminId }).returning();
+  const [configuration] = await db.insert(feeConfigurations).values({ courseId, universityId, originalAmount, semesters: periodCount, billingCycle, schedule, effectiveFrom: indiaDate(), reason, createdBy: adminId }).returning();
   return configuration;
 }
 export async function adminAction(adminId: number, body: Record<string, unknown>) {
@@ -57,7 +67,7 @@ export async function adminAction(adminId: number, body: Record<string, unknown>
         const reference = String(body.reference || "").trim();
         if (reference.length < 5 || reference.startsWith("pay_") || reference.startsWith("order_")) throw new FeeError("Use a unique bank/cash voucher or historical record reference, not a Razorpay ID.");
         if (!validDate(body.receivedAt) || body.receivedAt > indiaDate()) throw new FeeError("Provide the actual receipt date (not in the future).");
-        if (plan.kind === "full") throw new FeeError("Offline collections use a semester plan; the upfront gateway discount does not apply.");
+        if (plan.kind === "full") throw new FeeError("Offline credits cannot be applied to discounted full-program legacy plans.");
         await tx.insert(feeOfflineCredits).values({ obligationId: item.id, amount, reference, reason, adminId, receivedAt: body.receivedAt, legacy: body.legacy === true });
       } else {
         if (amount < item.paid || item.paid > 0) throw new FeeError("Adjust only an unpaid obligation; preserve recorded credits.");

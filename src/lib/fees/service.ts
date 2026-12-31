@@ -34,6 +34,7 @@ export async function owner(store: Store, who: FeeIdentity, target: Target = {})
   ));
   return {
     applicationId: application?.id ?? null, studentId: linkedStudent?.id ?? null,
+    applicationStatus: application?.applicationStatus || application?.status || "RECEIVED",
     applicationRef: application?.applicationId || "", studentRef: linkedStudent?.studentId || "",
     name: `${application?.firstName || linkedStudent?.firstName || ""} ${application?.lastName || linkedStudent?.lastName || ""}`.trim(),
     courseId, course: course?.name || linkedStudent?.programName || "Course not assigned",
@@ -52,20 +53,23 @@ export async function findPlan(store: Store, person: Awaited<ReturnType<typeof o
   return plans[0] || null;
 }
 export async function planSummary(store: Store, plan: typeof feePlans.$inferSelect) {
-  const obligations = await store.select().from(feeObligations).where(eq(feeObligations.planId, plan.id)).orderBy(feeObligations.semester);
+  const obligations = await store.select().from(feeObligations).where(eq(feeObligations.planId, plan.id)).orderBy(feeObligations.academicYear, feeObligations.semester);
   const orders = await store.select({ order: feeOrders }).from(feeOrders).innerJoin(feeObligations, eq(feeObligations.id, feeOrders.obligationId)).where(eq(feeObligations.planId, plan.id));
   const history = await store.select({ transaction: feeTransactions, receiptId: feeReceipts.id, obligationId: feeOrders.obligationId, razorpayOrderId: feeOrders.razorpayOrderId })
-    .from(feeTransactions).innerJoin(feeOrders, eq(feeOrders.id, feeTransactions.orderId))
-    .innerJoin(feeObligations, eq(feeObligations.id, feeOrders.obligationId)).leftJoin(feeReceipts, eq(feeReceipts.transactionId, feeTransactions.id))
-    .where(eq(feeObligations.planId, plan.id)).orderBy(desc(feeTransactions.createdAt));
+    .from(feeTransactions).innerJoin(feeOrders, eq(feeOrders.id, feeTransactions.orderId)).innerJoin(feeObligations, eq(feeObligations.id, feeOrders.obligationId))
+    .leftJoin(feeReceipts, eq(feeReceipts.transactionId, feeTransactions.id)).where(eq(feeObligations.planId, plan.id)).orderBy(desc(feeTransactions.createdAt));
   const offline = await store.select({ credit: feeOfflineCredits }).from(feeOfflineCredits).innerJoin(feeObligations, eq(feeObligations.id, feeOfflineCredits.obligationId)).where(eq(feeObligations.planId, plan.id));
-  const schedule = obligations.map(item => {
+  const calculated = obligations.map(item => {
     const paid = netPaid(history.filter(h => h.obligationId === item.id).map(h => h.transaction)) + offline.filter(h => h.credit.obligationId === item.id).reduce((s, h) => s + h.credit.amount, 0);
     const order = orders.find(o => o.order.obligationId === item.id && o.order.status !== "paid")?.order;
-    const status = obligationState(item.amount, paid);
-    return { ...item, paid, outstanding: Math.max(0, item.amount - paid), status,
-      payable: status === "Unpaid" && (!order || ["created", "attempted"].includes(order.status)) && !history.some(h => h.obligationId === item.id && h.transaction.status === "authorized") };
+    return { ...item, paid, outstanding: Math.max(0, item.amount - paid), orderPending: !!order && !["created", "attempted"].includes(order.status), authorized: history.some(h => h.obligationId === item.id && h.transaction.status === "authorized") };
   });
+  const firstUnpaidAcademicYear = calculated.find(item => item.outstanding > 0)?.academicYear ?? null;
+  const today = indiaDate();
+  const schedule = calculated.map(item => ({
+    ...item, status: obligationState(item.amount, item.paid),
+    payable: item.outstanding > 0 && !item.orderPending && !item.authorized && (plan.kind !== "annual" || (item.academicYear === firstUnpaidAcademicYear && !!item.dueDate && item.dueDate <= today)),
+  }));
   const payable = obligations.reduce((s, x) => s + x.amount, 0);
   const collected = schedule.reduce((s, x) => s + x.paid, 0);
   const captured = history.some(h => !!h.transaction.capturedAt) || offline.length > 0;
@@ -80,25 +84,27 @@ export async function portal(who: FeeIdentity, target: Target = {}) {
     if (plan && person.studentId && !plan.studentId) [plan] = await tx.update(feePlans).set({ studentId: person.studentId }).where(eq(feePlans.id, plan.id)).returning();
     const configurations = person.courseId ? await tx.select().from(feeConfigurations).where(and(eq(feeConfigurations.courseId, person.courseId), lte(feeConfigurations.effectiveFrom, indiaDate()))).orderBy(desc(feeConfigurations.effectiveFrom), desc(feeConfigurations.id)) : [];
     const config = feeForUniversity(configurations, person.universityId);
-    return { person, configuration: config || null, full: config ? fullFee(config.originalAmount) : null, plan: plan ? await planSummary(tx, plan) : null,
+    return { person, configuration: config || null, full: config && config.billingCycle !== "annual" ? fullFee(config.originalAmount) : null, plan: plan ? await planSummary(tx, plan) : null,
       checkoutConfigured: !!process.env.RAZORPAY_KEY_ID && !!process.env.RAZORPAY_KEY_SECRET,
       testMode: !process.env.RAZORPAY_KEY_ID?.startsWith("rzp_live_") };
   });
 }
 export async function selectPlan(who: FeeIdentity, kind: unknown, target: Target = {}) {
-  if (kind !== "full" && kind !== "semester") throw new FeeError("Choose full or semester-wise payment.");
+  if (kind !== "full" && kind !== "semester" && kind !== "annual") throw new FeeError("Choose the annual fee payment plan.", 400);
   return db.transaction(async tx => {
     const person = await owner(tx, who, target);
-    if (!person.courseId) throw new FeeError("An administrator must assign a course first.", 409);
-    if (!person.universityId) throw new FeeError("Select a university for this enrollment before choosing a payment plan.", 409);
+    if (!person.courseId || !person.universityId) throw new FeeError("The course and university must be assigned before fee payment.", 409);
+    if (person.applicationId && !person.studentId && !["APPROVED", "PAYMENT PENDING"].includes(person.applicationStatus)) throw new FeeError("Admissions approval is required before annual fee payment can be selected.", 403);
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`fees:${person.applicationId ? `a${person.applicationId}` : `s${person.studentId}`}`}))`);
     let plan = await findPlan(tx, person);
     if (plan && plan.kind === kind) return plan;
     if (plan && (await planSummary(tx, plan)).locked) throw new FeeError("A checkout order or payment already exists. Accounts must review any plan change.", 409);
-    if (kind === "full" && person.needsReview) throw new FeeError("Historical payment activity requires a semester plan and an audited accounts review. Upfront discount is unavailable.", 409);
     const configurations = await tx.select().from(feeConfigurations).where(and(eq(feeConfigurations.courseId, person.courseId), lte(feeConfigurations.effectiveFrom, indiaDate()))).orderBy(desc(feeConfigurations.effectiveFrom), desc(feeConfigurations.id));
     const config = feeForUniversity(configurations, person.universityId);
-    if (!config) throw new FeeError("Accounts must configure the fee and semester schedule for this university and course before checkout.", 409);
+    if (!config) throw new FeeError("Accounts must configure the approved fee for this university and course before checkout.", 409);
+    if (kind === "annual" && config.billingCycle !== "annual") throw new FeeError("Accounts must publish an annual fee schedule before payment.", 409);
+    if (kind !== "annual" && config.billingCycle === "annual") throw new FeeError("This course is configured for complete academic-year payments, not semester or full-program payments.", 409);
+    if (kind === "full" && person.needsReview) throw new FeeError("Historical payment activity requires an audited accounts review. Upfront discount is unavailable.", 409);
     const discount = kind === "full" ? fullFee(config.originalAmount).discount : 0;
     if (plan) {
       await tx.delete(feeObligations).where(eq(feeObligations.planId, plan.id));
@@ -106,9 +112,12 @@ export async function selectPlan(who: FeeIdentity, kind: unknown, target: Target
     } else {
       [plan] = await tx.insert(feePlans).values({ applicationId: person.applicationId, studentId: person.studentId, courseId: person.courseId, configurationId: config.id, kind, originalAmount: config.originalAmount, discount }).returning();
     }
-    const schedule = kind === "full" ? [{ semester: 0, amount: config.originalAmount - discount }] : config.schedule;
-    // Due dates from older fee versions are retained only as history, never as payment restrictions.
-    await tx.insert(feeObligations).values(schedule.map(o => ({ semester: o.semester, amount: o.amount, planId: plan!.id })));
+    if (kind === "annual") {
+      await tx.insert(feeObligations).values(config.schedule.map((item, index) => ({ planId: plan!.id, semester: 0, academicYear: item.academicYear || index + 1, amount: item.amount, dueDate: item.dueDate || null })));
+    } else {
+      const schedule = kind === "full" ? [{ semester: 0, amount: config.originalAmount - discount }] : config.schedule;
+      await tx.insert(feeObligations).values(schedule.map(item => ({ planId: plan!.id, semester: item.semester, amount: item.amount, dueDate: item.dueDate || null })));
+    }
     return plan;
   });
 }
@@ -127,6 +136,7 @@ export async function createOrder(who: FeeIdentity, obligationId: number) {
   const reserved = await db.transaction(async tx => {
     const row = await ownedPlan(tx, who, obligationId);
     await tx.select().from(feePlans).where(eq(feePlans.id, row.plan.id)).for("update");
+    if (row.person.applicationId && !row.person.studentId && !["APPROVED", "PAYMENT PENDING"].includes(row.person.applicationStatus)) throw new FeeError("Admissions approval is required before payment can be collected.", 403);
 
     // Resolve mobile-ID conflicts before reserving an order or contacting Razorpay.
     if (row.person.applicationId && !row.person.studentId) {
@@ -151,6 +161,7 @@ export async function createOrder(who: FeeIdentity, obligationId: number) {
     const item = summary.schedule.find(x => x.id === obligationId)!;
     if (row.person.needsReview && !row.plan.legacyReviewed) throw new FeeError("Accounts must review and migrate historical payments before checkout.", 409);
     if (!item.outstanding) throw new FeeError("This fee is already paid.", 409);
+    if (!item.payable) throw new FeeError("This academic-year fee is not due yet or an earlier year is still outstanding.", 409);
     const [existing] = await tx.select().from(feeOrders).where(and(eq(feeOrders.obligationId, obligationId), ne(feeOrders.status, "paid")));
     if (existing) {
       if (existing.keyId !== process.env.RAZORPAY_KEY_ID) throw new FeeError("Checkout key changed. Accounts must reconcile the existing order.", 409);
@@ -361,6 +372,7 @@ export async function reconcileOrder(internalId: string) {
             amount: order.amount,
             plan: plan.kind,
             semester: obligation.semester,
+            academicYear: obligation.academicYear || 0,
             method: payment.method || "",
             paymentId: payment.id,
             remaining: summary.outstanding,
