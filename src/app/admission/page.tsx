@@ -3,9 +3,9 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { courseDisplayName, matchingCourses, resolveTypedCourse, universityCourses } from "@/lib/course-search";
 import Image from "next/image";
+import FeePanel from "@/components/FeePanel";
 
 interface Course {
   id: number;
@@ -69,7 +69,6 @@ const DOCUMENT_INPUTS = [
 const MAX_DOCUMENT_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 export default function AdmissionPage() {
-  const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
   const [universities, setUniversities] = useState<University[]>([]);
   const [selectedUniversity, setSelectedUniversity] = useState("");
@@ -77,6 +76,7 @@ export default function AdmissionPage() {
   const [courseSearch, setCourseSearch] = useState("");
   const [selectedFee, setSelectedFee] = useState<{ originalAmount: number; semesters: number } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [checkoutStarted, setCheckoutStarted] = useState(false);
   const [error, setError] = useState("");
   const availableCourses = universityCourses(courses, Number(selectedUniversity));
   const filteredCourses = matchingCourses(availableCourses, courseSearch);
@@ -215,9 +215,14 @@ export default function AdmissionPage() {
       }
 
       const documentWarnings = [data.warning, ...uploadWarnings].filter(Boolean);
+      if (documentWarnings.length) {
+        sessionStorage.setItem("aiit-admission-documents-pending", "1");
+      } else {
+        sessionStorage.removeItem("aiit-admission-documents-pending");
+      }
       sessionStorage.setItem("aiit-admission-recovery-code", data.recoveryCode);
       sessionStorage.removeItem("aiit-admission-key");
-      router.replace(`/online-fee-payment?flow=admission${documentWarnings.length ? "&documents=pending" : ""}`);
+      setCheckoutStarted(true);
     } catch {
       setError("Unable to reach the admissions server. Check your internet connection and retry. Your application is not confirmed until an Application ID is displayed.");
     } finally {
@@ -226,6 +231,10 @@ export default function AdmissionPage() {
   }
 
 
+
+  if (checkoutStarted) {
+    return <FeePanel autoSelectSemester autoCheckout checkoutOnly />;
+  }
 
   return (
     <>

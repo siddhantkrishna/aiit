@@ -30,12 +30,16 @@ export default function FeePanel({
   applicationId,
   admin = false,
   autoSelectSemester = false,
+  autoCheckout = false,
+  checkoutOnly = false,
   documentsPending = false,
 }: {
   studentId?: number;
   applicationId?: number;
   admin?: boolean;
   autoSelectSemester?: boolean;
+  autoCheckout?: boolean;
+  checkoutOnly?: boolean;
   documentsPending?: boolean;
 }) {
   const [data, setData] = useState<Portal | null>(null);
@@ -45,6 +49,8 @@ export default function FeePanel({
   const [recoveryReason, setRecoveryReason] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkoutDismissed, setCheckoutDismissed] = useState(false);
+  const autoCheckoutAttempted = useRef(false);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [loginMode, setLoginMode] = useState("student");
   const [showPlanChoices, setShowPlanChoices] = useState(false);
@@ -115,12 +121,103 @@ export default function FeePanel({
           } catch (e) { setError(e instanceof Error ? e.message : "Confirmation delayed. Check payment status below."); }
           finally { setBusy(false); }
         },
-        modal: { ondismiss: () => { setBusy(false); setMessage("Checkout closed. Your application is saved. Check payment status before retrying."); void load(); } },
+        modal: { ondismiss: () => {
+          setBusy(false);
+          if (autoCheckout) setCheckoutDismissed(true);
+          else setMessage("Checkout closed. Your application is saved. Check payment status before retrying.");
+          void load();
+        } },
       });
-      checkout.on("payment.failed", () => { setMessage("Payment did not complete. You can retry the same checkout after checking its status."); void load(); });
+      checkout.on("payment.failed", () => {
+        setBusy(false);
+        if (autoCheckout) {
+          setCheckoutDismissed(true);
+          setError("Payment was not completed. You can retry the same secure checkout.");
+        } else {
+          setMessage("Payment did not complete. You can retry the same checkout after checking its status.");
+        }
+        void load();
+      });
       checkout.open();
-    } catch (e) { setError(e instanceof Error ? e.message : "Checkout failed."); setBusy(false); }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Checkout failed.");
+      setCheckoutDismissed(true);
+      setBusy(false);
+    }
   }
+
+  useEffect(() => {
+    if (!autoCheckout || admin || loading || busy || autoCheckoutAttempted.current) return;
+
+    if (needsLogin) {
+      autoCheckoutAttempted.current = true;
+      setError("Your admission session could not be verified. Your application is saved; please contact AIIT admissions.");
+      setCheckoutDismissed(true);
+      return;
+    }
+    if (!data) return;
+
+    if (!data.plan && !data.configuration) {
+      autoCheckoutAttempted.current = true;
+      setError("The approved fee and semester schedule for this course is not configured yet. Your application is saved; please contact AIIT accounts.");
+      setCheckoutDismissed(true);
+      return;
+    }
+    if (!data.plan) return;
+    if (autoSelectSemester && data.plan.kind !== "semester" && !data.plan.locked) return;
+
+    if (!data.checkoutConfigured) {
+      autoCheckoutAttempted.current = true;
+      setError("Razorpay online checkout is not configured yet. Your application is saved; please contact AIIT accounts.");
+      setCheckoutDismissed(true);
+      return;
+    }
+    if (data.person.needsReview && !data.plan.legacyReviewed) {
+      autoCheckoutAttempted.current = true;
+      setError("Accounts must review the existing payment history before checkout can start. Your application is saved.");
+      setCheckoutDismissed(true);
+      return;
+    }
+
+    const obligation = data.plan.schedule.find(item => item.payable && item.outstanding > 0);
+    if (!obligation) {
+      autoCheckoutAttempted.current = true;
+      setError("No installment is currently available for checkout. Please contact AIIT accounts to review the payment status.");
+      setCheckoutDismissed(true);
+      return;
+    }
+
+    autoCheckoutAttempted.current = true;
+    void pay(obligation.id);
+  }, [autoCheckout, admin, loading, busy, needsLogin, data, autoSelectSemester]);
+
+  function retrySecureCheckout() {
+    setError("");
+    setCheckoutDismissed(false);
+    const obligation = data?.plan?.schedule.find(item => item.payable && item.outstanding > 0);
+    if (obligation) {
+      void pay(obligation.id);
+      return;
+    }
+    autoCheckoutAttempted.current = false;
+    void load();
+  }
+
+  if (checkoutOnly) {
+    if (!error && !checkoutDismissed) {
+      return <main className="min-h-screen bg-white" aria-busy="true" />;
+    }
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white px-4">
+        <section className="w-full max-w-md space-y-4 rounded-xl border border-slate-200 bg-white p-6 text-center">
+          <h1 className="text-xl font-bold text-slate-900">Secure checkout unavailable</h1>
+          <p role="alert" className="text-sm leading-6 text-slate-600">{error || "Checkout was closed before payment completed. Your application is saved."}</p>
+          <button type="button" className={buttonClass} onClick={retrySecureCheckout}>Retry secure payment</button>
+        </section>
+      </main>
+    );
+  }
+
   return <section className="space-y-5" aria-label="Fees and Payments">
     {newApplicantRecoveryCode && (
       <details className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3">

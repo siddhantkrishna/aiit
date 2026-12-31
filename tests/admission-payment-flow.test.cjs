@@ -4,15 +4,18 @@ const fs = require("node:fs");
 
 test("admission redirects straight into the AIIT semester-fee page", () => {
   const admission = fs.readFileSync("src/app/admission/page.tsx", "utf8");
-  const paymentPage = fs.readFileSync("src/app/online-fee-payment/page.tsx", "utf8");
   const feePanel = fs.readFileSync("src/components/FeePanel.tsx", "utf8");
 
-  assert.match(admission, /router\.replace/);
-  assert.match(admission, /\/online-fee-payment\?flow=admission/);
+  assert.match(admission, /setCheckoutStarted\(true\)/);
+  assert.match(admission, /<FeePanel autoSelectSemester autoCheckout checkoutOnly \/>/);
+  assert.doesNotMatch(admission, /router\.replace/);
   assert.doesNotMatch(admission, /Save your private payment recovery code/);
   assert.doesNotMatch(admission, /if \(submitted\) return/);
-  assert.match(paymentPage, /autoSelectSemester=\{admissionFlow\}/);
   assert.match(feePanel, /plan: "semester"/);
+  assert.match(feePanel, /autoCheckout/);
+  assert.match(feePanel, /schedule\.find\(item => item\.payable && item\.outstanding > 0\)/);
+  assert.match(feePanel, /void pay\(obligation\.id\)/);
+  assert.match(feePanel, /if \(checkoutOnly\)/);
   assert.match(feePanel, /No payment will be collected until the official schedule is configured/);
   assert.match(feePanel, /checkout\.razorpay\.com\/v1\/checkout\.js/);
 });
