@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
       if (prior) return prior.application;      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`admission-mobile:${text("mobile")}`}))`);
       const [activeApplication] = await tx.select({ id: applications.id }).from(applications).where(and(
         eq(applications.mobile, text("mobile")),
-        sql`coalesce(${applications.applicationStatus}, ${applications.status}) NOT IN ('REJECTED','CANCELLED','ADMITTED','rejected')`,
+        sql`coalesce(${applications.applicationStatus}, ${applications.status}) NOT IN ('REJECTED','CANCELLED','rejected')`,
       )).limit(1);
       if (activeApplication) throw new FeeError("An active application already exists for this mobile number. Resume it using its Application ID and recovery code, or contact admissions.", 409);
       const [saved] = await tx.insert(applications).values({
