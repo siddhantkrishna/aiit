@@ -315,7 +315,7 @@ export default function FeePanel({
                 <h3 className="text-xl font-bold text-slate-900">{data.plan.kind === "annual" ? "Your annual academic-year fees" : data.plan.kind === "full" ? "One-time payment" : "Your semester payments"}</h3>
                 <p className="mt-1 text-sm text-slate-600">{data.plan.kind === "annual" ? "Pay the complete fee for one academic year. Future years unlock on their configured due dates." : data.plan.kind === "semester" ? "Pay any unpaid semester at any time." : "One payment with your 10% discount."}</p>
               </div>
-              {!data.plan.locked && <button className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-blue-700" type="button" disabled={busy} onClick={() => setShowPlanChoices(true)}>Change payment option</button>}
+              {!autoSelectAnnual && !data.plan.locked && <button className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-blue-700" type="button" disabled={busy} onClick={() => setShowPlanChoices(true)}>Change payment option</button>}
             </div>
             <div className="mt-5 grid grid-cols-2 gap-4 border-t pt-5 sm:grid-cols-3">
               <div><p className="text-xs text-slate-500">Total to pay</p><p className="mt-1 text-lg font-bold">{feeMoney(data.plan.payable)}</p></div>
@@ -328,7 +328,7 @@ export default function FeePanel({
             {!data.checkoutConfigured && !admin && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Online checkout is not configured yet. Your fee plan and application are saved.</p>}
           </section>
           <section className="space-y-3">
-            <h3 className="text-lg font-bold text-slate-900">{data.plan.kind === "full" ? "Complete your payment" : "Select a semester to pay"}</h3>
+            <h3 className="text-lg font-bold text-slate-900">{data.plan.kind === "annual" ? "Pay the current academic year" : data.plan.kind === "full" ? "Complete your payment" : "Select a semester to pay"}</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {data.plan.schedule.map(o => (
                 <div key={o.id} className="rounded-2xl border border-slate-200 bg-white p-5">

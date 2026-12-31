@@ -26,7 +26,7 @@ export async function configure(adminId: number, body: Record<string, unknown>) 
   const originalAmount = paise(body.originalFee);
   const periodCount = Number(billingCycle === "annual" ? body.academicYears : body.semesters);
   if (!Array.isArray(body.schedule)) throw new FeeError("Configure the academic-year fee schedule.");
-  const schedule = body.schedule.map((o, i) => ({ semester: i + 1, ...(billingCycle === "annual" ? { academicYear: i + 1, dueDate: String(o.dueDate || "") } : {}), amount: paise(o.amount) }));
+  const schedule: Array<{ semester: number; academicYear?: number; dueDate?: string; amount: number }> = body.schedule.map((o, i) => ({ semester: i + 1, ...(billingCycle === "annual" ? { academicYear: i + 1, dueDate: String(o.dueDate || "") } : {}), amount: paise(o.amount) }));
   validateSchedule(originalAmount, periodCount, schedule.map(o => ({ semester: o.semester, amount: o.amount })));
   if (billingCycle === "annual") {
     let previousDueDate = "";
