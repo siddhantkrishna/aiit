@@ -38,8 +38,8 @@ BEGIN
   IF jsonb_typeof(item->'semester') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
   fee := (item->>'amount')::bigint;
   IF (item->>'semester')::integer <> n OR fee < 100 OR fee > 1000000000 THEN RETURN false; END IF;
-  IF item->'dueDate' <> 'null'::jsonb THEN
-   IF jsonb_typeof(item->'dueDate') IS DISTINCT FROM 'string' OR NOT ((item->>'dueDate') ~ '^\d{4}-\d{2}-\d{2}) THEN RETURN false; END IF;
+  IF item ? 'dueDate' AND item->'dueDate' <> 'null'::jsonb THEN
+   IF jsonb_typeof(item->'dueDate') IS DISTINCT FROM 'string' OR NOT ((item->>'dueDate') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') THEN RETURN false; END IF;
    due := (item->>'dueDate')::date;
    IF previous IS NOT NULL AND due < previous THEN RETURN false; END IF;
    previous := due;
