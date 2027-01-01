@@ -27,7 +27,7 @@ ALTER TABLE public.university_remittances ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.university_remittances FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE public.university_remittances_id_seq FROM PUBLIC, anon, authenticated;
 CREATE OR REPLACE FUNCTION public.fee_schedule_valid(total integer, semesters integer, schedule jsonb)
-RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog AS $
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog AS $$
 DECLARE item jsonb; n integer := 0; fee bigint := 0; summed bigint := 0; due date; previous date;
 BEGIN
  IF jsonb_typeof(schedule) <> 'array' OR jsonb_array_length(schedule) <> semesters THEN RETURN false; END IF;
@@ -48,6 +48,6 @@ BEGIN
  END LOOP;
  RETURN summed = total;
 EXCEPTION WHEN others THEN RETURN false;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.fee_schedule_valid(integer,integer,jsonb) FROM PUBLIC, anon, authenticated;
 COMMIT;
