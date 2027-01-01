@@ -47,5 +47,9 @@ test("public catalogue keeps undated annual schedules as references and exposes 
   assert.match(catalog, /!item\.dueDate/);
   assert.match(catalog, /componentBreakdown\?\.annualFees/);
   assert.match(catalog, /feeBasis === "PER_YEAR"/);
+  assert.match(catalog, /annualAmountsPaise/);
   assert.match(page, /componentBreakdown: universityFeeSources\.componentBreakdown/);
+  const browser = fs.readFileSync("src/components/UniversityCourseBrowser.tsx", "utf8");
+  assert.match(browser, /Year \{index \+ 1\}/);
+  assert.match(browser, /Year-wise fee amounts/);
 });
