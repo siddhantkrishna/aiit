@@ -2147,7 +2147,7 @@ export const feeConfigurations = pgTable("fee_configurations", {
   createdBy: integer("created_by").notNull(),
   reason: text("reason").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, (t) => [index("fee_config_course_idx").on(t.courseId, t.effectiveFrom), check("fee_config_schedule", sql`public.fee_schedule_valid(${t.originalAmount}, ${t.semesters}, ${t.schedule})`), check("fee_config_amount", sql`${t.originalAmount} > 0 AND ${t.originalAmount} <= 1000000000 AND ${t.semesters} BETWEEN 1 AND 24`)]);
+}, (t) => [index("fee_config_course_idx").on(t.courseId, t.effectiveFrom), check("fee_config_schedule", sql`public.fee_schedule_valid(${t.originalAmount}, ${t.semesters}, ${t.schedule})`), check("fee_config_amount", sql`${t.originalAmount} > 0 AND ${t.originalAmount} <= 1000000000 AND ${t.semesters} BETWEEN 1 AND 24`), check("fee_config_billing_cycle", sql`${t.billingCycle} IN ('semester','annual')`)]);
 
 export const feeAccess = pgTable("fee_access", {
   applicationId: integer("application_id").primaryKey().references(() => applications.id),

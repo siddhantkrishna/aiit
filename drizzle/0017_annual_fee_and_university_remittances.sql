@@ -26,4 +26,28 @@ CREATE INDEX university_remittance_scope_idx ON public.university_remittances(un
 ALTER TABLE public.university_remittances ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.university_remittances FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE public.university_remittances_id_seq FROM PUBLIC, anon, authenticated;
+CREATE OR REPLACE FUNCTION public.fee_schedule_valid(total integer, semesters integer, schedule jsonb)
+RETURNS boolean LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog AS $
+DECLARE item jsonb; n integer := 0; fee bigint := 0; summed bigint := 0; due date; previous date;
+BEGIN
+ IF jsonb_typeof(schedule) <> 'array' OR jsonb_array_length(schedule) <> semesters THEN RETURN false; END IF;
+ FOR item IN SELECT jsonb_array_elements(schedule) LOOP
+  n := n+1;
+  IF NOT (item ?& ARRAY['semester','amount','dueDate']) THEN RETURN false; END IF;
+  IF jsonb_typeof(item->'amount') <> 'number' OR (item->>'amount')::numeric <> trunc((item->>'amount')::numeric) THEN RETURN false; END IF;
+  IF jsonb_typeof(item->'semester') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
+  fee := (item->>'amount')::bigint;
+  IF (item->>'semester')::integer <> n OR fee < 100 OR fee > 1000000000 THEN RETURN false; END IF;
+  IF item->'dueDate' <> 'null'::jsonb THEN
+   IF jsonb_typeof(item->'dueDate') IS DISTINCT FROM 'string' OR NOT ((item->>'dueDate') ~ '^\d{4}-\d{2}-\d{2}) THEN RETURN false; END IF;
+   due := (item->>'dueDate')::date;
+   IF previous IS NOT NULL AND due < previous THEN RETURN false; END IF;
+   previous := due;
+  END IF;
+  summed := summed+fee;
+ END LOOP;
+ RETURN summed = total;
+EXCEPTION WHEN others THEN RETURN false;
+END $;
+REVOKE ALL ON FUNCTION public.fee_schedule_valid(integer,integer,jsonb) FROM PUBLIC, anon, authenticated;
 COMMIT;
