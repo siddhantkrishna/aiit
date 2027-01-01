@@ -21,6 +21,7 @@ export default async function CoursesPage() {
   let universityRows: { id: number; name: string; shortName: string | null }[] = [];
   let courseRows: {
     id: number; name: string; fullName: string | null;
+    courseCode: string | null;
     universityId: number | null; studyMode: string | null;
     duration: string | null; eligibility: string | null;
     category: string | null; enabled: boolean;
@@ -50,6 +51,7 @@ export default async function CoursesPage() {
         id: courses.id,
         name: courses.name,
         fullName: courses.fullName,
+        courseCode: courses.courseCode,
         universityId: courses.universityId,
         studyMode: courses.studyMode,
         duration: courses.duration,
