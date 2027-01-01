@@ -7,6 +7,7 @@ export type UniversityFeeSource = {
   listedAmountPaise: number;
   duration?: string | null;
   eligibility?: string | null;
+  componentBreakdown?: { courseCode?: string | null; annualFees?: number[] } | null;
 };
 
 export type ListedCourse = {
@@ -35,6 +36,7 @@ export type ApprovedUniversityFee = {
 export type UniversityCourseListing = {
   key: string;
   universityId: number;
+  courseCode?: string | null;
   title: string;
   mode: string;
   duration: string | null;
@@ -124,11 +126,17 @@ export function buildUniversityCourseListings(
   }
 
   const listings: UniversityCourseListing[] = [...grouped.entries()].map(([key, rows]) => {
-    const amounts = [...new Set(rows.map(row => row.listedAmountPaise))].sort((a, b) => a - b);
+    const amounts = [...new Set(rows.flatMap(row => {
+      const annualFees = row.feeBasis === "PER_YEAR" ? row.componentBreakdown?.annualFees : null;
+      return annualFees?.length
+        ? annualFees.map(amount => Math.round(amount * 100)).filter(amount => Number.isSafeInteger(amount) && amount > 0)
+        : [row.listedAmountPaise];
+    }))].sort((a, b) => a - b);
     const first = rows[0];
     return {
       key: `source:${key}`,
       universityId: first.universityId,
+      courseCode: first.componentBreakdown?.courseCode || null,
       title: readableSourceTitle(first.courseName),
       mode: first.studyMode.trim().toUpperCase(),
       duration: first.duration?.trim() || null,
@@ -158,8 +166,11 @@ export function buildUniversityCourseListings(
     if (!course || (course.universityId != null && course.universityId !== fee.universityId)) continue;
     const courseTitles = [course.name, course.fullName ?? ""].filter(Boolean).map(value =>
       normalizeTitle(value).replace(/[^A-Z0-9]/g, ""));
+    const normalizedCode = normalizeTitle(course.courseCode ?? "").replace(/[^A-Z0-9]/g, "");
     const matches = listings.filter(item => item.universityId === fee.universityId &&
-      courseTitles.includes(normalizeTitle(item.title).replace(/[^A-Z0-9]/g, "")));
+      ((normalizedCode && item.courseCode &&
+        normalizedCode === normalizeTitle(item.courseCode).replace(/[^A-Z0-9]/g, "")) ||
+       courseTitles.includes(normalizeTitle(item.title).replace(/[^A-Z0-9]/g, ""))));
     const exactMode = matches.filter(item => item.mode === (course.studyMode ?? "").trim().toUpperCase());
     // A single certificate price row for DCA can be matched to the approved
     // general DCA course; multiple variants must never be guessed.
