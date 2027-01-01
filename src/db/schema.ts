@@ -2323,7 +2323,7 @@ export const offlineReceiptNotifications = pgTable("offline_receipt_notification
  * must approve the full-course fee and installment schedule separately.
  */
 export const universityFeeSources = pgTable("university_fee_sources", {
-  id: bigint("id", {mode:"number"}).primaryKey(),
+  id: bigserial("id", {mode:"number"}).primaryKey(),
   universityId: integer("university_id").notNull().references(() => universities.id),
   sourceFile: varchar("source_file", {length:180}).notNull(),
   sourceSheet: varchar("source_sheet", {length:100}).notNull(),
