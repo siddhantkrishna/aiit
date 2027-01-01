@@ -33,7 +33,7 @@ BEGIN
  IF jsonb_typeof(schedule) <> 'array' OR jsonb_array_length(schedule) <> semesters THEN RETURN false; END IF;
  FOR item IN SELECT jsonb_array_elements(schedule) LOOP
   n := n+1;
-  IF NOT (item ?& ARRAY['semester','amount','dueDate']) THEN RETURN false; END IF;
+  IF NOT (item ?& ARRAY['semester','amount']) THEN RETURN false; END IF;
   IF jsonb_typeof(item->'amount') <> 'number' OR (item->>'amount')::numeric <> trunc((item->>'amount')::numeric) THEN RETURN false; END IF;
   IF jsonb_typeof(item->'semester') IS DISTINCT FROM 'number' THEN RETURN false; END IF;
   fee := (item->>'amount')::bigint;
