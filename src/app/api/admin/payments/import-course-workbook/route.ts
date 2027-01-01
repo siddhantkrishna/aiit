@@ -28,6 +28,12 @@ function sourceCourseTitle(row: (typeof courseFeeWorkbookRecords)[number]) {
     : row.fullName || row.name).slice(0, 255);
 }
 
+function disputedFeeAmounts(row: (typeof courseFeeWorkbookRecords)[number]): number[] {
+  return [...new Set([...row.feeNote.matchAll(/₹\\s*([\\d,]+)/g)]
+    .map(match => Number(match[1].replace(/,/g, "")))
+    .filter(value => Number.isSafeInteger(value) && value > 0))];
+}
+
 function durationValues(row: (typeof courseFeeWorkbookRecords)[number]) {
   let years = row.durationYears;
   let months = row.durationMonths;
@@ -144,9 +150,7 @@ export async function POST(req: NextRequest) {
         }
 
         const duration = durationValues(row);
-        const disputedAmounts = [...new Set([...row.feeNote.matchAll(/₹([\\d,]+)/g)]
-          .map(match => Number(match[1].replace(/,/g, "")))
-          .filter(value => Number.isSafeInteger(value) && value > 0))];
+        const disputedAmounts = disputedFeeAmounts(row);
         const sourceRupees = row.reviewRequired && disputedAmounts.length > 1
           ? null
           : row.annualFees?.reduce((sum, amount) => sum + amount, 0) ?? row.referenceFee;
@@ -172,7 +176,9 @@ export async function POST(req: NextRequest) {
           const values: Partial<typeof courses.$inferInsert> = {};
           for (const [key, value] of Object.entries(baseValues)) {
             const currentValue = (current as Record<string, unknown>)[key];
-            if (blank(currentValue) && !blank(value)) (values as Record<string, unknown>)[key] = value;
+            if (key === "sourceFee" || (blank(currentValue) && !blank(value))) {
+              (values as Record<string, unknown>)[key] = value;
+            }
           }
           if (!String(current.notes || "").includes(`Workbook ${courseFeeWorkbookVersion}:`)) {
             (values as Record<string, unknown>).notes = [current.notes, sourceNotes].filter(Boolean).join("\n");
@@ -305,6 +311,7 @@ export async function POST(req: NextRequest) {
         const row = courseFeeWorkbookRecords[index];
         if (!courseIds.has(index)) continue;
         const oneTime = /one-time programme fee/i.test(row.feeNote);
+        const disputedAmounts = disputedFeeAmounts(row);
         const note = `Workbook ${courseFeeWorkbookVersion}; ${row.sourceSheet} rows ${row.sourceRows.join(", ")}. ${row.feeNote}`;
         if (row.annualFees?.length) {
           if (oneTime) {
