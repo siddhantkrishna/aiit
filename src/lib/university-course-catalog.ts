@@ -28,6 +28,8 @@ export type ApprovedUniversityFee = {
   originalAmount: number;
   semesters: number;
   effectiveFrom: string;
+  billingCycle: "semester" | "annual";
+  schedule: Array<{ dueDate?: string | null }>;
 };
 
 export type UniversityCourseListing = {
@@ -143,6 +145,10 @@ export function buildUniversityCourseListings(
 
   const latest = new Map<string, ApprovedUniversityFee>();
   for (const fee of [...approvedFees].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || b.id - a.id)) {
+    // Workbook source amounts remain reference-only until Accounts sets every
+    // annual due date. Null dates must never be surfaced as approved pricing.
+    if (fee.billingCycle === "annual" &&
+      (!fee.schedule.length || fee.schedule.some(item => !item.dueDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(item.dueDate)))) continue;
     const key = `${fee.universityId}:${fee.courseId}`;
     if (!latest.has(key) && fee.originalAmount > 0) latest.set(key, fee);
   }
@@ -150,9 +156,10 @@ export function buildUniversityCourseListings(
   for (const fee of latest.values()) {
     const course = courses.find(c => c.id === fee.courseId && c.enabled);
     if (!course || (course.universityId != null && course.universityId !== fee.universityId)) continue;
+    const courseTitles = [course.name, course.fullName ?? ""].filter(Boolean).map(value =>
+      normalizeTitle(value).replace(/[^A-Z0-9]/g, ""));
     const matches = listings.filter(item => item.universityId === fee.universityId &&
-      normalizeTitle(item.title).replace(/[^A-Z0-9]/g, "") ===
-        normalizeTitle(course.name).replace(/[^A-Z0-9]/g, ""));
+      courseTitles.includes(normalizeTitle(item.title).replace(/[^A-Z0-9]/g, "")));
     const exactMode = matches.filter(item => item.mode === (course.studyMode ?? "").trim().toUpperCase());
     // A single certificate price row for DCA can be matched to the approved
     // general DCA course; multiple variants must never be guessed.
