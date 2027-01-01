@@ -148,7 +148,7 @@ export function buildUniversityCourseListings(
     // Workbook source amounts remain reference-only until Accounts sets every
     // annual due date. Null dates must never be surfaced as approved pricing.
     if (fee.billingCycle === "annual" &&
-      (!fee.schedule.length || fee.schedule.some(item => !item.dueDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(item.dueDate)))) continue;
+      (!fee.schedule.length || fee.schedule.some(item => !item.dueDate || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(item.dueDate)))) continue;
     const key = `${fee.universityId}:${fee.courseId}`;
     if (!latest.has(key) && fee.originalAmount > 0) latest.set(key, fee);
   }
