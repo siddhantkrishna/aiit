@@ -262,7 +262,7 @@ export async function POST(req: NextRequest) {
           sourceFile: "ALL COURSE LIST WITH FEES STRUCTURE.xlsx",
           sourceSheet: row.sourceSheet.slice(0, 100),
           sourceRow,
-          courseName: (row.fullName || row.name).slice(0, 255),
+          courseName: (/offer/i.test(row.name) ? `${row.fullName || row.name} — ${row.name}` : row.fullName || row.name).slice(0, 255),
           studyMode: (row.studyMode || "Not stated").slice(0, 40),
           feeBasis,
           listedAmountPaise: amount,
