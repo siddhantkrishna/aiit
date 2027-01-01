@@ -8,12 +8,12 @@ export const courseFeeWorkbookRecords: CourseFeeWorkbookRecord[] = workbookSlimR
  universityKey:row.u, courseCode:row.c, name:row.n, fullName:row.f, duration:row.d, durationYears:row.y, durationMonths:row.m, studyMode:row.s, annualFees:row.a, referenceFee:row.r, feeNote:row.t, sourceSheet:row.h, sourceRows:row.q, eligibility:row.e, reviewRequired:row.v,
 }));
 export const courseFeeWorkbookUniversities = {
-cvru_kota:{name:"Dr. C.V. Raman University, Kota Bilaspur (Chhattisgarh)",shortName:"CVRU Kota",city:"Bilaspur",state:"Chhattisgarh",aliases:["DR. C.V. RAMAN UNIVERSITY KOTA BILASPUR (C.G.)","CVRU Kota Bilaspur"]},
+cvru_kota:{name:"Dr. C.V. Raman University, Kota Bilaspur (Chhattisgarh)",shortName:"CVRU Kota",city:"Bilaspur",state:"Chhattisgarh",aliases:["DR. C.V. RAMAN UNIVERSITY KOTA BILASPUR (C.G.)","CVRU Kota Bilaspur","CVRU"]},
 rntu:{name:"Rabindranath Tagore University, Bhopal (Madhya Pradesh)",shortName:"RNTU",city:"Bhopal",state:"Madhya Pradesh",aliases:["RAVINDRA NATH TAIGOR UNIVERSIT BHOPAL (MP)","Rabindranath Tagore University","RNTU"]},
 cvru_bihar:{name:"Dr. C.V. Raman University, Vaishali (Bihar)",shortName:"CVRU Bihar",city:"Vaishali",state:"Bihar",aliases:["DR. C.V.RAMAN UNIVERSITY VAISALI BIHAR"]},
-aisect_jharkhand:{name:"AISECT University, Jharkhand",shortName:"AISECT Jharkhand",city:null,state:"Jharkhand",aliases:["AISECT UNIVERSITY JHARKHAND"]},
+aisect_jharkhand:{name:"AISECT University, Jharkhand",shortName:"AISECT Jharkhand",city:null,state:"Jharkhand",aliases:["AISECT UNIVERSITY JHARKHAND","AISECT"]},
 cvru_khandwa:{name:"Dr. C.V. Raman University, Khandwa (Madhya Pradesh)",shortName:"CVRU Khandwa",city:"Khandwa",state:"Madhya Pradesh",aliases:["DR. C.V. RAMAN UNIVERCITY KHANDAWA (M.P.)"]},
 mats:{name:"MATS University, Raipur (Chhattisgarh)",shortName:"MATS",city:"Raipur",state:"Chhattisgarh",aliases:["MATS UNIVERSITY RAIPUR (CG)"]},
 isbm:{name:"ISBM University",shortName:"ISBM",city:null,state:"Chhattisgarh",aliases:["ISBM UNIVERSITY"]}
 } as const;
-export const courseFeeWorkbookSummary = {totalCourses:courseFeeWorkbookRecords.length,universities:Object.keys(courseFeeWorkbookUniversities).length,annualFeeSchedules:courseFeeWorkbookRecords.filter(r=>r.annualFees?.length).length,referenceOnly:courseFeeWorkbookRecords.filter(r=>!r.annualFees?.length).length,reviewRequired:courseFeeWorkbookRecords.filter(r=>r.reviewRequired).length,emptySheets:["AISECT SKILL","SCOP GLOBAL UNIVERSITY","COURSES OF SMARTO SYSTEMS"]};
+export const courseFeeWorkbookSummary = {totalCourses:courseFeeWorkbookRecords.length,universities:Object.keys(courseFeeWorkbookUniversities).length,annualFeeSchedules:courseFeeWorkbookRecords.filter(r=>r.annualFees?.length&&!/one-time programme fee/i.test(r.feeNote)).length,referenceOnly:courseFeeWorkbookRecords.filter(r=>!r.annualFees?.length||/one-time programme fee/i.test(r.feeNote)).length,reviewRequired:courseFeeWorkbookRecords.filter(r=>r.reviewRequired).length,emptySheets:["AISECT SKILL","SCOP GLOBAL UNIVERSITY","COURSES OF SMARTO SYSTEMS"]};
