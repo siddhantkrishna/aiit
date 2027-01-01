@@ -128,12 +128,10 @@ export function buildUniversityCourseListings(
   }
 
   const listings: UniversityCourseListing[] = [...grouped.entries()].map(([key, rows]) => {
-    const amounts = [...new Set(rows.flatMap(row => {
-      const annualFees = row.feeBasis === "PER_YEAR" ? row.componentBreakdown?.annualFees : null;
-      return annualFees?.length
-        ? annualFees.map(amount => Math.round(amount * 100)).filter(amount => Number.isSafeInteger(amount) && amount > 0)
-        : [row.listedAmountPaise];
-    }))].sort((a, b) => a - b);
+    // Compare workbook rows only to detect conflicting source figures.
+    // Different amounts across academic years belong to one valid schedule.
+    const amounts = [...new Set(rows.map(row => row.listedAmountPaise))]
+      .sort((a, b) => a - b);
     const first = rows[0];
     return {
       key: `source:${key}`,
