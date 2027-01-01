@@ -144,7 +144,12 @@ export async function POST(req: NextRequest) {
         }
 
         const duration = durationValues(row);
-        const sourceRupees = row.annualFees?.reduce((sum, amount) => sum + amount, 0) ?? row.referenceFee;
+        const disputedAmounts = [...new Set([...row.feeNote.matchAll(/₹([\\d,]+)/g)]
+          .map(match => Number(match[1].replace(/,/g, "")))
+          .filter(value => Number.isSafeInteger(value) && value > 0))];
+        const sourceRupees = row.reviewRequired && disputedAmounts.length > 1
+          ? null
+          : row.annualFees?.reduce((sum, amount) => sum + amount, 0) ?? row.referenceFee;
         const sourceNotes = `Workbook ${courseFeeWorkbookVersion}: ${row.sourceSheet} rows ${row.sourceRows.join(", ")}. ${row.feeNote}`;
         const baseValues: Partial<typeof courses.$inferInsert> = {
           fullName: row.fullName.slice(0, 500),
@@ -315,21 +320,21 @@ export async function POST(req: NextRequest) {
           }
           continue;
         }
-        if (row.referenceFee != null) {
-          addSource(index, toPaise(row.referenceFee), "UNSPECIFIED_TOTAL", row.sourceRows[0], note);
+        // Preserve every contradictory workbook amount rather than preferring
+        // the summary total or selecting one side of an internal discrepancy.
+        if (row.reviewRequired && disputedAmounts.length > 1) {
+          disputedAmounts.forEach((value, position) => addSource(
+            index,
+            toPaise(value),
+            "UNSPECIFIED_TOTAL",
+            row.sourceRows[Math.min(position, row.sourceRows.length - 1)] || row.sourceRows[0],
+            `${note} Conflicting workbook amount; admissions review required.`
+          ));
           continue;
         }
-        // Keep conflicting figures from the workbook visible as a review range,
-        // without selecting one or enabling checkout.
-        const disputed = [...row.feeNote.matchAll(/₹([\d,]+)/g)].map(match => Number(match[1].replace(/,/g, "")));
-        const uniqueDisputed = [...new Set(disputed)].filter(value => Number.isSafeInteger(value) && value > 0);
-        uniqueDisputed.forEach((value, position) => addSource(
-          index,
-          toPaise(value),
-          "UNSPECIFIED_TOTAL",
-          row.sourceRows[Math.min(position, row.sourceRows.length - 1)] || row.sourceRows[0],
-          `${note} Conflicting workbook amount; admissions review required.`
-        ));
+        if (row.referenceFee != null) {
+          addSource(index, toPaise(row.referenceFee), "UNSPECIFIED_TOTAL", row.sourceRows[0], note);
+        }
       }
 
       const importedUniversityIds = [...new Set(universityIds.values())];
