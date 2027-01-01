@@ -73,6 +73,19 @@ Use an isolated test database and Razorpay Test Mode first. Do not create synthe
 * Applicant recovery codes are private and hashed at rest. A public Application ID alone never grants fee access. Lost codes require administrator identity verification and an audited reset.
 * Payment orders are reserved before provider calls. Uncertain orders are reconciled by unique receipt reference. Only provider-confirmed captures create receipts. Refunds are initiated through Razorpay and reconciled from provider state.
 * Net student collections are derived from captured transactions less processed refunds plus audited offline credits. University remittances are separate from student balances and collections.
+
+## Course and annual-fee workbook import
+
+The source workbook `ALL COURSE LIST WITH FEES STRUCTURE.xlsx` contains 248 course entries across seven populated university sheets. Three sheets (AISECT SKILL, SCOP GLOBAL UNIVERSITY, and SMARTO SYSTEMS) contain no course rows and are skipped.
+
+- 160 entries have a validated academic-year fee schedule and are imported as annual fee configurations.
+- 88 entries remain reference-only: RNTU IODE courses without a stated duration, six discounted CVRU one-time programme totals, one additional CVRU reference-only row and fee rows requiring review.
+- Eight entries require manual fee review: two RNTU conflicting course-fee rows and six ISBM fee schedules, including the Executive MBA duration/split ambiguity.
+- All 248 course entries remain in the catalogue. Reference-only entries do not receive payable fee configurations.
+- The workbook has no annual due dates. Imported configurations use null due dates and must be replaced by an Accounts-approved annual configuration with explicit due dates before checkout is enabled.
+- Admins can preview and import at Admin → Payments → Import all courses and university fee schedules. The operation matches existing course/university records, is idempotent, preserves conflicting fee versions and writes an audit entry.
+- Apply `drizzle/0017_annual_fee_and_university_remittances.sql` before running the import. This code change does not execute the migration or modify a database.
+
 ## Safe Live activation
 
 After all acceptance steps pass with Razorpay Test Mode, confirm merchant KYC, approval and activation in the Razorpay Dashboard. Obtain **Live Mode → Account & Settings → API Keys** credentials and create the corresponding Live webhook. Keep Test and Live keys, webhook secrets and databases separate. Reconcile all old test orders before changing environments; existing orders cannot be reused under another key ID.

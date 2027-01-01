@@ -1,0 +1,26 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { gunzipSync } = require("node:zlib");
+test("workbook catalogue has the inspected course and fee counts",()=>{
+ const source=fs.readFileSync("src/data/course-fee-workbook.ts","utf8");
+ const match=source.match(/courseFeeWorkbookPacked = `([^`]+)`/);
+ assert.ok(match,"embedded workbook payload exists");
+ const rows=JSON.parse(gunzipSync(Buffer.from(match[1],"base64")).toString("utf8"));
+ assert.equal(rows.length,248);
+ assert.equal(rows.filter(r=>Array.isArray(r.annualFees)&&r.annualFees.length).length,160);
+ assert.equal(rows.filter(r=>!r.annualFees||!r.annualFees.length).length,88);
+ assert.equal(rows.filter(r=>r.reviewRequired).length,8);
+ assert.equal(new Set(rows.map(r=>r.universityKey)).size,7);
+});
+test("workbook import is admin-gated, idempotent and keeps imported fees non-payable until dated",()=>{
+ const route=fs.readFileSync("src/app/api/admin/payments/import-course-workbook/route.ts","utf8");
+ const panel=fs.readFileSync("src/components/WorkbookCourseFeeImport.tsx","utf8");
+ const migration=fs.readFileSync("drizzle/0017_annual_fee_and_university_remittances.sql","utf8");
+ assert.match(route,/adminIdentity\(req\)/);
+ assert.match(route,/aiit-course-fee-workbook-v1/);
+ assert.match(route,/dueDate: null/);
+ assert.match(route,/existing annual fee configuration differs/);
+ assert.match(panel,/Confirm and import workbook/);
+ assert.match(migration,/item->\x27dueDate\x27 <> \x27null\x27::jsonb/);
+});
