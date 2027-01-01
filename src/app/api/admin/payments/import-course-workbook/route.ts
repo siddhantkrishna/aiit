@@ -15,6 +15,19 @@ const normalize = (value: unknown) => String(value ?? "").toLowerCase().replace(
 const blank = (value: unknown) => value === null || value === undefined || String(value).trim() === "";
 const toPaise = (rupees: number) => Math.round(rupees * 100);
 
+function sourceCourseTitle(row: (typeof courseFeeWorkbookRecords)[number]) {
+  const duplicateFullName = courseFeeWorkbookRecords.some(candidate =>
+    candidate !== row &&
+    candidate.universityKey === row.universityKey &&
+    normalize(candidate.studyMode) === normalize(row.studyMode) &&
+    normalize(candidate.fullName) === normalize(row.fullName) &&
+    normalize(candidate.name) !== normalize(row.name)
+  );
+  return (duplicateFullName || /offer/i.test(row.name)
+    ? `${row.fullName || row.name} — ${row.name}`
+    : row.fullName || row.name).slice(0, 255);
+}
+
 function durationValues(row: (typeof courseFeeWorkbookRecords)[number]) {
   let years = row.durationYears;
   let months = row.durationMonths;
@@ -262,7 +275,7 @@ export async function POST(req: NextRequest) {
           sourceFile: "ALL COURSE LIST WITH FEES STRUCTURE.xlsx",
           sourceSheet: row.sourceSheet.slice(0, 100),
           sourceRow,
-          courseName: (/offer/i.test(row.name) ? `${row.fullName || row.name} — ${row.name}` : row.fullName || row.name).slice(0, 255),
+          courseName: sourceCourseTitle(row),
           studyMode: (row.studyMode || "Not stated").slice(0, 40),
           feeBasis,
           listedAmountPaise: amount,
@@ -295,12 +308,10 @@ export async function POST(req: NextRequest) {
               addSource(index, amount, "LISTED_COURSE_TOTAL", row.sourceRows[0], `${note} One-time amount: reference only; not an annual payment schedule.`);
             }
           } else {
-            row.annualFees.forEach((annualFee, academicYear) => {
-              const amount = toPaise(annualFee);
-              if (amount > 0 && amount <= 1_000_000_000) {
-                addSource(index, amount, "PER_YEAR", row.sourceRows[Math.min(academicYear, row.sourceRows.length - 1)] || row.sourceRows[0], `${note} Academic Year ${academicYear + 1} of ${row.annualFees!.length}.`);
-              }
-            });
+            const firstYearAmount = toPaise(row.annualFees[0]);
+            if (firstYearAmount > 0 && firstYearAmount <= 1_000_000_000) {
+              addSource(index, firstYearAmount, "PER_YEAR", row.sourceRows[0], `${note} Annual amounts by year are preserved in component breakdown.`);
+            }
           }
           continue;
         }
