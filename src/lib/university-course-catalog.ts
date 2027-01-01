@@ -45,6 +45,7 @@ export type UniversityCourseListing = {
   courseId: number | null;
   amountPaise: number;
   maximumAmountPaise: number;
+  annualAmountsPaise?: number[];
   status: "approved" | "reference" | "conflict";
   basis: "APPROVED_TOTAL" | "PER_YEAR" | "LISTED_COURSE_TOTAL" | "UNSPECIFIED_TOTAL";
 };
@@ -145,6 +146,9 @@ export function buildUniversityCourseListings(
       courseId: null,
       amountPaise: amounts[0],
       maximumAmountPaise: amounts[amounts.length - 1],
+      annualAmountsPaise: first.feeBasis === "PER_YEAR"
+        ? (first.componentBreakdown?.annualFees ?? []).map(amount => Math.round(amount * 100)).filter(amount => Number.isSafeInteger(amount) && amount > 0)
+        : undefined,
       status: amounts.length > 1 ? "conflict" : "reference",
       basis: first.feeBasis === "PER_YEAR" || first.feeBasis === "LISTED_COURSE_TOTAL"
         ? first.feeBasis
