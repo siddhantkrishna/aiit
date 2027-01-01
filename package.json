@@ -7,7 +7,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "prebuild": "node --test tests/course-fee-workbook-import.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.5.7",
