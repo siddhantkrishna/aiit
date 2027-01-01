@@ -68,6 +68,13 @@ function PriceCard({ listing }: { listing: UniversityCourseListing }) {
           {isConflict && <span className="text-lg"> – {money(listing.maximumAmountPaise)}</span>}
           {listing.basis === "PER_YEAR" && <span className="ml-1 text-sm font-medium text-slate-500">/ year</span>}
         </p>
+        {listing.annualAmountsPaise && listing.annualAmountsPaise.length > 1 && (
+          <div className="mt-3 space-y-1 text-xs text-slate-600" aria-label="Year-wise fee amounts">
+            {listing.annualAmountsPaise.map((amount, index) => (
+              <p key={index}>Year {index + 1}: <span className="font-semibold text-slate-800">{money(amount)}</span></p>
+            ))}
+          </div>
+        )}
         {isConflict ? (
           <p className="mt-2 text-xs leading-relaxed text-amber-800">
             Conflicting amounts in the supplied fee sheets. Confirm the correct figure with admissions.
