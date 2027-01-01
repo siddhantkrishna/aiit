@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { courses, feeAudit, feeConfigurations, universities } from "@/db/schema";
+import { courses, feeAudit, feeConfigurations, universities, universityFeeSources } from "@/db/schema";
 import { adminIdentity, feeResponse, sameOrigin } from "@/lib/fees/auth";
 import { FeeError, indiaDate } from "@/lib/fees/rules";
 import {
@@ -121,7 +121,8 @@ export async function POST(req: NextRequest) {
         const names = new Set([row.name, row.fullName].filter(Boolean).map(normalize));
         const candidates = existingCourses.filter(course =>
           course.universityId === universityId &&
-          [course.name, course.fullName].some(value => names.has(normalize(value))) &&
+          normalize(course.name) === normalize(row.name) &&
+          normalize(course.fullName) === normalize(row.fullName) &&
           (!course.studyMode || !row.studyMode || normalize(course.studyMode) === normalize(row.studyMode))
         );
 
@@ -195,7 +196,8 @@ export async function POST(req: NextRequest) {
         const row = courseFeeWorkbookRecords[index];
         const courseId = courseIds.get(index);
         if (!courseId) { skippedCourses++; continue; }
-        if (!row.annualFees?.length) {
+        const oneTime = /one-time programme fee/i.test(row.feeNote);
+        if (!row.annualFees?.length || row.reviewRequired || oneTime) {
           referenceOnly++;
           if (row.reviewRequired) reviewRequired++;
           continue;
@@ -209,17 +211,27 @@ export async function POST(req: NextRequest) {
         }
 
         const universityId = universityIds.get(row.universityKey)!;
-        const annualConfigs = existingConfigs.filter(config => config.courseId === courseId && config.universityId === universityId && config.billingCycle === "annual");
-        if (annualConfigs.length) {
-          const latest = annualConfigs[0];
-          const previousAmounts = (latest.schedule as Array<{ amount: number }>).map(item => Number(item.amount));
-          if (latest.originalAmount === originalAmount && previousAmounts.length === amounts.length && previousAmounts.every((amount, i) => amount === amounts[i])) {
-            existingAnnualConfigurations++;
-          } else {
-            conflictingConfigurations++;
-            courseConflicts.push(`${row.name}: existing annual fee configuration differs; existing version was preserved`);
-          }
+        const workbookConfigs = existingConfigs.filter(config =>
+          config.courseId === courseId &&
+          config.universityId === universityId &&
+          config.billingCycle === "annual" &&
+          config.reason.startsWith(`Workbook import ${courseFeeWorkbookVersion};`)
+        );
+        const matchingWorkbookConfig = workbookConfigs.find(config => {
+          const previousAmounts = (config.schedule as Array<{ amount: number }>).map(item => Number(item.amount));
+          return config.originalAmount === originalAmount &&
+            previousAmounts.length === amounts.length &&
+            previousAmounts.every((amount, i) => amount === amounts[i]);
+        });
+        if (matchingWorkbookConfig) {
+          existingAnnualConfigurations++;
           continue;
+        }
+
+        // Append a new authoritative version. Existing fee plans continue pointing
+        // to their original configuration, preserving contracted student balances.
+        if (existingConfigs.some(config => config.courseId === courseId && config.universityId === universityId && config.billingCycle === "annual")) {
+          conflictingConfigurations++;
         }
 
         configurationsToCreate.push({
@@ -241,6 +253,76 @@ export async function POST(req: NextRequest) {
         feeConfigurationsCreated = inserted.length;
       }
 
+      const workbookSourceRows: Array<typeof universityFeeSources.$inferInsert> = [];
+      const addSource = (index: number, amount: number, feeBasis: "PER_YEAR" | "LISTED_COURSE_TOTAL" | "UNSPECIFIED_TOTAL", sourceRow: number, reviewNote: string) => {
+        const row = courseFeeWorkbookRecords[index];
+        const universityId = universityIds.get(row.universityKey);
+        if (!universityId || !Number.isSafeInteger(amount) || amount < 1) return;
+        workbookSourceRows.push({
+          universityId,
+          sourceFile: "ALL COURSE LIST WITH FEES STRUCTURE.xlsx",
+          sourceSheet: row.sourceSheet.slice(0, 100),
+          sourceRow,
+          courseName: (row.fullName || row.name).slice(0, 255),
+          studyMode: (row.studyMode || "Not stated").slice(0, 40),
+          feeBasis,
+          listedAmountPaise: amount,
+          componentBreakdown: {
+            admission: null, registration: null, exam: null, tuition: null,
+            tuitionDiscount: null, semester1: null, semester2: null,
+            courseCode: row.courseCode || null,
+            annualFees: row.annualFees || [],
+            referenceFee: row.referenceFee ?? null,
+            sourceRows: row.sourceRows,
+            workbookVersion: courseFeeWorkbookVersion,
+            sourceNote: row.feeNote,
+          },
+          duration: row.duration?.slice(0, 100) || null,
+          eligibility: row.eligibility?.slice(0, 100) || null,
+          reviewStatus: "NEEDS_REVIEW",
+          reviewNote: reviewNote.slice(0, 2000),
+        });
+      };
+
+      for (let index = 0; index < courseFeeWorkbookRecords.length; index++) {
+        const row = courseFeeWorkbookRecords[index];
+        if (!courseIds.has(index)) continue;
+        const oneTime = /one-time programme fee/i.test(row.feeNote);
+        const note = `Workbook ${courseFeeWorkbookVersion}; ${row.sourceSheet} rows )}. ${row.feeNote}`;
+        if (row.annualFees?.length) {
+          const amount = toPaise(row.annualFees.reduce((sum, value) => sum + value, 0));
+          if (amount > 0 && amount <= 1_000_000_000) {
+            addSource(index, amount, "LISTED_COURSE_TOTAL", row.sourceRows[0], oneTime ? `${note} One-time amount: reference only; not an annual payment schedule.` : note);
+          }
+          continue;
+        }
+        if (row.referenceFee != null) {
+          addSource(index, toPaise(row.referenceFee), "UNSPECIFIED_TOTAL", row.sourceRows[0], note);
+          continue;
+        }
+        // Keep conflicting figures from the workbook visible as a review range,
+        // without selecting one or enabling checkout.
+        const disputed = [...row.feeNote.matchAll(/₹([\d,]+)/g)].map(match => Number(match[1].replace(/,/g, "")));
+        const uniqueDisputed = [...new Set(disputed)].filter(value => Number.isSafeInteger(value) && value > 0);
+        uniqueDisputed.forEach((value, position) => addSource(
+          index,
+          toPaise(value),
+          "UNSPECIFIED_TOTAL",
+          row.sourceRows[Math.min(position, row.sourceRows.length - 1)] || row.sourceRows[0],
+          `${note} Conflicting workbook amount; admissions review required.`
+        ));
+      }
+
+      const importedUniversityIds = [...new Set(universityIds.values())];
+      if (importedUniversityIds.length) {
+        await tx.delete(universityFeeSources).where(inArray(universityFeeSources.universityId, importedUniversityIds));
+      }
+      let sourceFeesCreated = 0;
+      if (workbookSourceRows.length) {
+        const inserted = await tx.insert(universityFeeSources).values(workbookSourceRows).returning({ id: universityFeeSources.id });
+        sourceFeesCreated = inserted.length;
+      }
+
       await tx.insert(feeAudit).values({
         adminId,
         action: "import_course_fee_workbook",
@@ -251,6 +333,7 @@ export async function POST(req: NextRequest) {
           coursesMatched: courseIds.size - coursesCreated,
           coursesUpdated: courseUpdates.length,
           feeConfigurationsCreated,
+          sourceFeesCreated,
           existingAnnualConfigurations,
           referenceOnly,
           reviewRequired,
@@ -267,6 +350,7 @@ export async function POST(req: NextRequest) {
         coursesMatched: courseIds.size - coursesCreated,
         coursesUpdated: courseUpdates.length,
         feeConfigurationsCreated,
+        sourceFeesCreated,
         existingAnnualConfigurations,
         referenceOnly,
         reviewRequired,
