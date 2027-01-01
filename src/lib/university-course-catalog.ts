@@ -14,6 +14,7 @@ export type ListedCourse = {
   id: number;
   name: string;
   fullName?: string | null;
+  courseCode?: string | null;
   studyMode?: string | null;
   universityId?: number | null;
   enabled: boolean;
