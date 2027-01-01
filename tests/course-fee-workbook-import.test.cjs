@@ -27,7 +27,17 @@ test("workbook import is admin-gated, versioned and replaces older source rows",
   assert.match(route, /row\.reviewRequired \|\| oneTime/);
   assert.match(route, /courseName: \(row\.fullName \|\| row\.name\)/);
   assert.match(panel, /Confirm and import workbook/);
-  assert.match(migration, /item \? 'dueDate' AND item->'dueDate' <> 'null'::jsonb/);
+  assert.ok(migration.includes("~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}
+  assert.match(migration, /\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$/);
+});
+
+test("public catalogue keeps undated annual schedules as reference listings", () => {
+  const catalog = fs.readFileSync("src/lib/university-course-catalog.ts", "utf8");
+  assert.match(catalog, /fee\.billingCycle === "annual"/);
+  assert.match(catalog, /!item\.dueDate/);
+  assert.match(catalog, /course\.fullName/);
+});
+"));
   assert.match(migration, /\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$/);
 });
 
