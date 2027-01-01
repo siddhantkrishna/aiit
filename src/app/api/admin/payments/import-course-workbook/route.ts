@@ -29,7 +29,7 @@ function sourceCourseTitle(row: (typeof courseFeeWorkbookRecords)[number]) {
 }
 
 function disputedFeeAmounts(row: (typeof courseFeeWorkbookRecords)[number]): number[] {
-  return [...new Set([...row.feeNote.matchAll(/₹\\s*([\\d,]+)/g)]
+  return [...new Set([...row.feeNote.matchAll(/₹\s*([\d,]+)/g)]
     .map(match => Number(match[1].replace(/,/g, "")))
     .filter(value => Number.isSafeInteger(value) && value > 0))];
 }
