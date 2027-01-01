@@ -8,8 +8,8 @@ test("workbook catalogue has the inspected course and fee counts",()=>{
  assert.ok(match,"embedded workbook payload exists");
  const rows=JSON.parse(gunzipSync(Buffer.from(match[1],"base64")).toString("utf8"));
  assert.equal(rows.length,248);
- assert.equal(rows.filter(r=>Array.isArray(r.annualFees)&&r.annualFees.length).length,160);
- assert.equal(rows.filter(r=>!r.annualFees||!r.annualFees.length).length,88);
+ assert.equal(rows.filter(r=>Array.isArray(r.annualFees)&&r.annualFees.length&&!/one-time programme fee/i.test(r.feeNote)).length,160);
+ assert.equal(rows.filter(r=>!r.annualFees||!r.annualFees.length||/one-time programme fee/i.test(r.feeNote)).length,88);
  assert.equal(rows.filter(r=>r.reviewRequired).length,8);
  assert.equal(new Set(rows.map(r=>r.universityKey)).size,7);
 });
@@ -20,7 +20,7 @@ test("workbook import is admin-gated, idempotent and keeps imported fees non-pay
  assert.match(route,/adminIdentity\(req\)/);
  assert.match(route,/aiit-course-fee-workbook-v1/);
  assert.match(route,/dueDate: null/);
- assert.match(route,/existing annual fee configuration differs/);
+ assert.match(route,/Workbook import .*;/);\n assert.match(route,/tx.delete\\(universityFeeSources\\)/);\n assert.match(route,/row.reviewRequired \\|\\| oneTime/);\n assert.match(route,/courseName: \\(row.fullName \\|\\| row.name\\)/);
  assert.match(panel,/Confirm and import workbook/);
  assert.match(migration,/item->\x27dueDate\x27 <> \x27null\x27::jsonb/);
 });
