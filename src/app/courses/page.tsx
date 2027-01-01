@@ -33,6 +33,8 @@ export default async function CoursesPage() {
   let feeRows: {
     id: number; universityId: number; courseId: number;
     originalAmount: number; semesters: number; effectiveFrom: string;
+    billingCycle: "semester" | "annual";
+    schedule: Array<{ dueDate?: string | null }>;
   }[] = [];
 
   let dataAvailable = true;
@@ -71,6 +73,8 @@ export default async function CoursesPage() {
         originalAmount: feeConfigurations.originalAmount,
         semesters: feeConfigurations.semesters,
         effectiveFrom: feeConfigurations.effectiveFrom,
+        billingCycle: feeConfigurations.billingCycle,
+        schedule: feeConfigurations.schedule,
       }).from(feeConfigurations).where(lte(feeConfigurations.effectiveFrom, indiaDate())),
     ]);
   } catch (error) {
