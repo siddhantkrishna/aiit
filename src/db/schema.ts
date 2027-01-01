@@ -2336,6 +2336,8 @@ export const universityFeeSources = pgTable("university_fee_sources", {
     admission:number|null;registration:number|null;exam:number|null;
     tuition:number|null;tuitionDiscount:number|null;
     semester1:number|null;semester2:number|null;
+    courseCode?:string|null;annualFees?:number[];referenceFee?:number|null;
+    sourceRows?:number[];workbookVersion?:string;sourceNote?:string;
   }>().notNull(),
   duration: varchar("duration", {length:100}),
   eligibility: varchar("eligibility", {length:100}),
