@@ -289,9 +289,18 @@ export async function POST(req: NextRequest) {
         const oneTime = /one-time programme fee/i.test(row.feeNote);
         const note = `Workbook ${courseFeeWorkbookVersion}; ${row.sourceSheet} rows ${row.sourceRows.join(", ")}. ${row.feeNote}`;
         if (row.annualFees?.length) {
-          const amount = toPaise(row.annualFees.reduce((sum, value) => sum + value, 0));
-          if (amount > 0 && amount <= 1_000_000_000) {
-            addSource(index, amount, "LISTED_COURSE_TOTAL", row.sourceRows[0], oneTime ? `${note} One-time amount: reference only; not an annual payment schedule.` : note);
+          if (oneTime) {
+            const amount = toPaise(row.annualFees.reduce((sum, value) => sum + value, 0));
+            if (amount > 0 && amount <= 1_000_000_000) {
+              addSource(index, amount, "LISTED_COURSE_TOTAL", row.sourceRows[0], `${note} One-time amount: reference only; not an annual payment schedule.`);
+            }
+          } else {
+            row.annualFees.forEach((annualFee, academicYear) => {
+              const amount = toPaise(annualFee);
+              if (amount > 0 && amount <= 1_000_000_000) {
+                addSource(index, amount, "PER_YEAR", row.sourceRows[Math.min(academicYear, row.sourceRows.length - 1)] || row.sourceRows[0], `${note} Academic Year ${academicYear + 1} of ${row.annualFees!.length}.`);
+              }
+            });
           }
           continue;
         }
