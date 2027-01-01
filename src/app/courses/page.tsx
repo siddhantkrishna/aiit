@@ -29,6 +29,7 @@ export default async function CoursesPage() {
     id: number; universityId: number; courseName: string; studyMode: string;
     feeBasis: string; listedAmountPaise: number;
     duration: string | null; eligibility: string | null;
+    componentBreakdown: { courseCode?: string | null; annualFees?: number[] } | null;
   }[] = [];
   let feeRows: {
     id: number; universityId: number; courseId: number;
@@ -65,6 +66,7 @@ export default async function CoursesPage() {
         listedAmountPaise: universityFeeSources.listedAmountPaise,
         duration: universityFeeSources.duration,
         eligibility: universityFeeSources.eligibility,
+        componentBreakdown: universityFeeSources.componentBreakdown,
       }).from(universityFeeSources),
       db.select({
         id: feeConfigurations.id,
