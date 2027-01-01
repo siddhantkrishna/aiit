@@ -110,7 +110,9 @@ export const courses = pgTable("courses", {
 
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (t) => [
+  index("courses_course_code_idx").on(t.courseCode).where(sql`${t.courseCode} IS NOT NULL`),
+]);
 
 /* =========================================================
    CENTRES
